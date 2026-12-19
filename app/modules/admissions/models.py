@@ -1,9 +1,15 @@
+from datetime import date, datetime
 import enum
-from datetime import datetime, date
 
 from sqlalchemy import (
-    String, Date, Boolean, DateTime, Text,
-    Enum, ForeignKey, func
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    String,
+    Text,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,37 +37,47 @@ class LeadStatus(str, enum.Enum):
     LOST = "lost"
 
 
+class TrialResult(str, enum.Enum):
+    PASSED = "passed"
+    NEEDS_PRACTICE = "needs_practice"
+    NOT_INTERESTED = "not_interested"
+    NO_SHOW = "no_show"
+
+
 class Lead(Base):
     __tablename__ = "leads"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    full_name: Mapped[str] = mapped_column(
-        String(150), nullable=False
-    )
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
 
-    phone: Mapped[str] = mapped_column(
-        String(20), index=True, nullable=False
-    )
+    phone: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
 
-    email: Mapped[str | None] = mapped_column(
-        String(255), nullable=True
-    )
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    date_of_birth: Mapped[date | None] = mapped_column(
-        Date, nullable=True
-    )
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     source: Mapped[EnquirySource] = mapped_column(
-        Enum(EnquirySource, name="enquiry_source",
-             values_callable=lambda e: [x.value for x in e]),
-        nullable=False
+        Enum(
+            EnquirySource,
+            name="enquiry_source",
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        nullable=False,
     )
 
     vehicle_interest: Mapped[VehicleInterest] = mapped_column(
-        Enum(VehicleInterest, name="vehicle_interest",
-             values_callable=lambda e: [x.value for x in e]),
-        nullable=False
+        Enum(
+            VehicleInterest,
+            name="vehicle_interest",
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        nullable=False,
+    )
+
+    interested_course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id"),
+        nullable=True,
     )
 
     has_learner_license: Mapped[bool] = mapped_column(
@@ -72,19 +88,45 @@ class Lead(Base):
         Boolean, default=False, nullable=False
     )
 
-    pickup_address: Mapped[str | None] = mapped_column(
-        Text, nullable=True
+    pickup_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    preferred_schedule: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
     )
 
-    notes: Mapped[str | None] = mapped_column(
-        Text, nullable=True
-    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     status: Mapped[LeadStatus] = mapped_column(
-        Enum(LeadStatus, name="lead_status",
-             values_callable=lambda e: [x.value for x in e]),
+        Enum(
+            LeadStatus,
+            name="lead_status",
+            values_callable=lambda e: [x.value for x in e],
+        ),
         default=LeadStatus.NEW,
-        nullable=False
+        nullable=False,
+    )
+
+    assigned_staff_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+
+    trial_result: Mapped[TrialResult | None] = mapped_column(
+        Enum(
+            TrialResult,
+            name="trial_result",
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        nullable=True,
+    )
+
+    trial_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    converted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     created_by_id: Mapped[int] = mapped_column(
@@ -94,12 +136,50 @@ class Lead(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
-        nullable=False
+        nullable=False,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now(),
-        nullable=False
+        nullable=False,
+    )
+
+
+class LeadFollowUp(Base):
+    __tablename__ = "lead_follow_ups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    lead_id: Mapped[int] = mapped_column(
+        ForeignKey("leads.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    staff_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+
+    channel: Mapped[EnquirySource] = mapped_column(
+        Enum(
+            EnquirySource,
+            name="enquiry_source",
+            create_type=False,
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        nullable=False,
+    )
+
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
     )
