@@ -3,6 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.api.router import api_router
 
 app = FastAPI(
     title="FirstGear Driving School API",
@@ -17,3 +18,6 @@ def health_check():
 def database_check(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {"database": "connected"}
+
+
+app.include_router(api_router, prefix="/api/v1")
