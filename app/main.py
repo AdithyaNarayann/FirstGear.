@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from sqlalchemy import text, Depends
+from fastapi import FastAPI, Depends
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
