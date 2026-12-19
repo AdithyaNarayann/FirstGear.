@@ -4,8 +4,9 @@ from alembic import context
 
 from app.db.base import Base
 from app.db.session import engine
-from app.modules.identity import models  # Registers models with Base.metadata
 
+from app.modules.identity import models  # Registers models with Base.metadata
+from app.modules.admissions import models as admissions_models
 
 config = context.config
 
