@@ -1,24 +1,30 @@
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import create_engine
 
+from app.db import models as _all_models  # noqa: F401
 from app.db.base import Base
-from app.db.session import engine
-
-from app.modules.identity import models  # Registers models with Base.metadata
-from app.modules.admissions import models as admissions_models
+from app.db.session import engine as app_engine
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-
 target_metadata = Base.metadata
 
 
+def _resolve_engine():
+    configured_url = config.get_main_option("sqlalchemy.url")
+    if configured_url and not configured_url.startswith("driver://"):
+        return create_engine(configured_url, pool_pre_ping=True)
+    return app_engine
+
+
 def run_migrations_offline() -> None:
-    url = engine.url.render_as_string(hide_password=False)
+    eng = _resolve_engine()
+    url = eng.url.render_as_string(hide_password=False)
 
     context.configure(
         url=url,
@@ -33,7 +39,8 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    with engine.connect() as connection:
+    eng = _resolve_engine()
+    with eng.connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
