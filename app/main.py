@@ -1,4 +1,8 @@
 from fastapi import FastAPI
+from sqlalchemy import text, Depends
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
 
 app = FastAPI(
     title="FirstGear Driving School API",
@@ -8,3 +12,8 @@ app = FastAPI(
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+@app.get("/db-check")
+def database_check(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"database": "connected"}
