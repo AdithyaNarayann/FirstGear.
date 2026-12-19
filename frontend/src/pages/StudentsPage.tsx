@@ -131,13 +131,13 @@ export function StudentsPage() {
           className="flex items-center gap-2"
         >
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#8A8884] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#8A8884] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search name, phone, email..."
-              className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white pl-9 pr-3 text-xs text-[#171717] placeholder:text-[#9C9993] w-64 focus:outline-none focus:border-[#1C1C1B]"
+              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-72 focus:outline-none focus:border-[#1C1C1B]"
             />
           </div>
           <button type="submit" className={btnSecondary}>
@@ -167,7 +167,7 @@ export function StudentsPage() {
             render: (s) => (
               <div>
                 <div className="font-medium text-[#171717]">{s.full_name}</div>
-                <div className="text-[11px] text-[#8A8884]">
+                <div className="text-[12.5px] text-[#73706B]">
                   {s.phone} {s.email ? `• ${s.email}` : ""}
                 </div>
               </div>
@@ -182,9 +182,11 @@ export function StudentsPage() {
             key: "pref",
             header: "Pickup & Preference",
             render: (s) => (
-              <div className="text-xs">
-                <div>{s.requires_pickup ? s.pickup_address || "Pickup Yes" : "At School"}</div>
-                <div className="text-[11px] text-[#8A8884]">
+              <div>
+                <div className="text-[13.5px] text-[#171717]">
+                  {s.requires_pickup ? s.pickup_address || "Pickup Yes" : "At School"}
+                </div>
+                <div className="text-[12.5px] text-[#73706B]">
                   Instructor: {humanizeEnum(s.preferred_instructor_gender)}
                 </div>
               </div>

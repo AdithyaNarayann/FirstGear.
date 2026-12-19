@@ -131,10 +131,14 @@ export function OverviewPage() {
 function LessonTrendChart({
   bookings,
   centerDate,
+  onSelectDate,
 }: {
   bookings: LessonBooking[];
   centerDate: string;
+  onSelectDate?: (iso: string) => void;
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const points = useMemo(() => {
     const countsByDay = new Map<string, number>();
     for (const b of bookings) {
@@ -159,7 +163,7 @@ function LessonTrendChart({
   const h = 152;
   const padLeft = 30;
   const padRight = 14;
-  const padTop = 12;
+  const padTop = 16;
   const padBottom = 26;
   const plotW = w - padLeft - padRight;
   const plotH = h - padTop - padBottom;
@@ -180,12 +184,14 @@ function LessonTrendChart({
   const thresholdVal = Math.max(1, Math.round(maxVal * 0.4));
   const thresholdY = padTop + plotH - (thresholdVal / maxVal) * plotH;
   const yTicks = [0, Math.ceil(maxVal / 2), maxVal];
+  const colWidth = plotW / Math.max(1, coords.length - 1);
+  const hoveredPoint = hoveredIdx !== null ? coords[hoveredIdx] : null;
 
   return (
-    <div className="w-full">
+    <div className="w-full" onMouseLeave={() => setHoveredIdx(null)}>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-[156px] overflow-visible"
+        className="w-full h-[156px] overflow-visible select-none"
         role="img"
         aria-label="Daily lesson volume trend"
       >
@@ -253,32 +259,111 @@ function LessonTrendChart({
           strokeLinecap="round"
         />
 
-        {/* Point Markers & X-Axis Labels */}
+        {/* Active Hover Crosshair Guide */}
+        {hoveredPoint && (
+          <line
+            x1={hoveredPoint.x}
+            y1={padTop}
+            x2={hoveredPoint.x}
+            y2={padTop + plotH}
+            stroke="#D6D1C9"
+            strokeWidth="1"
+            strokeDasharray="2 2"
+          />
+        )}
+
+        {/* Point Markers, X-Axis Labels & Interactive Hit Columns */}
         {coords.map((c, idx) => {
-          const isPeakOrCenter = c.iso === centerDate || c.value > 0;
+          const isHovered = hoveredIdx === idx;
+          const isSelected = c.iso === centerDate;
+          const showDot = isHovered || isSelected || c.value > 0;
           return (
             <g key={c.iso}>
-              {isPeakOrCenter && (
+              {isHovered && (
                 <circle
                   cx={c.x}
                   cy={c.y}
-                  r={c.iso === centerDate ? 3.5 : 2.5}
-                  fill={c.iso === centerDate ? "#B5503A" : "#1C1C1B"}
+                  r={8}
+                  fill="#B5503A"
+                  fillOpacity="0.14"
                 />
               )}
-              {idx % 2 === 0 || idx === coords.length - 1 ? (
+              {showDot && (
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={isHovered ? 4.5 : isSelected ? 3.5 : 2.5}
+                  fill={isSelected || isHovered ? "#B5503A" : "#1C1C1B"}
+                  className="transition-all duration-150"
+                />
+              )}
+              {idx % 2 === 0 || idx === coords.length - 1 || isHovered ? (
                 <text
                   x={c.x}
                   y={h - 6}
                   textAnchor="middle"
-                  className="fill-[#8A8884] text-[10px]"
+                  className={`text-[10px] transition-colors ${
+                    isHovered || isSelected
+                      ? "fill-[#171717] font-medium"
+                      : "fill-[#8A8884]"
+                  }`}
                 >
                   {c.label}
                 </text>
               ) : null}
+              <rect
+                x={Math.max(padLeft - 8, c.x - colWidth / 2)}
+                y={0}
+                width={colWidth}
+                height={h}
+                fill="transparent"
+                className={onSelectDate ? "cursor-pointer" : "cursor-default"}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onClick={() => onSelectDate?.(c.iso)}
+              >
+                <title>
+                  {c.label}: {c.value} lesson{c.value === 1 ? "" : "s"}
+                  {onSelectDate ? " (click to inspect day)" : ""}
+                </title>
+              </rect>
             </g>
           );
         })}
+
+        {/* Floating Minimal SVG Tooltip on Hover */}
+        {hoveredPoint && (() => {
+          const tipText = `${hoveredPoint.label} · ${hoveredPoint.value} lesson${
+            hoveredPoint.value === 1 ? "" : "s"
+          }`;
+          const tipW = 122;
+          const tipH = 22;
+          const tipX = Math.max(
+            padLeft,
+            Math.min(w - padRight - tipW, hoveredPoint.x - tipW / 2)
+          );
+          const tipY =
+            hoveredPoint.y < 36 ? hoveredPoint.y + 10 : hoveredPoint.y - 30;
+          return (
+            <g className="pointer-events-none">
+              <rect
+                x={tipX}
+                y={tipY}
+                width={tipW}
+                height={tipH}
+                rx={5}
+                fill="#171717"
+              />
+              <text
+                x={tipX + tipW / 2}
+                y={tipY + 14}
+                textAnchor="middle"
+                className="fill-white text-[10.5px] font-medium"
+              >
+                {tipText}
+              </text>
+            </g>
+          );
+        })()}
       </svg>
     </div>
   );
@@ -416,13 +501,27 @@ function AdminOwnerOverview() {
 
   const recentFeed = useMemo(() => {
     if (notifications.length > 0) {
-      return notifications.slice(0, 4).map((n) => ({
-        id: `n-${n.id}`,
-        kind: humanizeEnum(n.event_type),
-        detail: n.subject || n.body,
-        meta: n.channel.toUpperCase(),
-        time: formatDateTimeIST(n.created_at),
-      }));
+      return notifications.slice(0, 4).map((n) => {
+        const et = (n.event_type || "").toLowerCase();
+        const route =
+          et.includes("payment") || et.includes("invoice")
+            ? "/finance"
+            : et.includes("licence") || et.includes("test")
+            ? "/licensing"
+            : et.includes("vehicle") || et.includes("service")
+            ? "/fleet"
+            : et.includes("enquir")
+            ? "/enquiries"
+            : "/scheduling";
+        return {
+          id: `n-${n.id}`,
+          kind: humanizeEnum(n.event_type),
+          detail: n.subject || n.body,
+          meta: n.channel.toUpperCase(),
+          time: formatDateTimeIST(n.created_at),
+          route,
+        };
+      });
     }
     return leads.slice(0, 4).map((l) => ({
       id: `l-${l.id}`,
@@ -430,24 +529,25 @@ function AdminOwnerOverview() {
       detail: `${l.full_name} (${l.phone})`,
       meta: humanizeEnum(l.source),
       time: formatDateTimeIST(l.created_at),
+      route: "/enquiries",
     }));
   }, [notifications, leads]);
 
   return (
     <div>
       {/* Clean Aligned Top Breadcrumb + Title + Role Navigation Tabs */}
-      <div className="mb-6">
-        <div className="flex items-center gap-2 text-xs text-[#8A8884] mb-1.5">
+      <div className="mb-7">
+        <div className="flex items-center gap-2 text-[12.5px] text-[#8A8884] mb-1.5">
           <span>Admin</span>
           <span className="text-[#C5C0B8]">/</span>
           <span className="text-[#57544F] font-medium">FG-PUNE</span>
         </div>
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 mb-5">
           <div>
-            <h1 className="text-[30px] font-semibold tracking-[-0.025em] leading-tight text-[#171717]">
+            <h1 className="text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-[#171717]">
               School Command Center
             </h1>
-            <p className="text-[13px] text-[#6E6C68] mt-1">
+            <p className="text-[14.5px] text-[#6E6C68] mt-1.5 leading-relaxed">
               FG-PUNE · {data?.learners_and_enrolments.active_students ?? 0} active
               students · {data?.utilisation.active_instructors ?? 0} instructors ·{" "}
               {vehicles.length} vehicles
@@ -461,7 +561,7 @@ function AdminOwnerOverview() {
                   e.target.value as "daily" | "weekly" | "monthly" | "custom"
                 )
               }
-              className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs font-medium text-[#171717]"
+              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
             >
               <option value="daily">Today (Daily)</option>
               <option value="weekly">Last 7 Days</option>
@@ -474,13 +574,13 @@ function AdminOwnerOverview() {
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-2.5 text-xs text-[#171717]"
+                  className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-[13.5px] text-[#171717]"
                 />
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-2.5 text-xs text-[#171717]"
+                  className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-[13.5px] text-[#171717]"
                 />
                 <button
                   type="button"
@@ -515,40 +615,51 @@ function AdminOwnerOverview() {
 
       {/* OVERVIEW TAB — Ledgerline Asymmetric 2-Column Editorial Layout */}
       {tab === "overview" && (
-        <div className="flex flex-col xl:flex-row">
+        <div className="flex flex-col xl:flex-row fg-animate-fade">
           {/* Left Main Column */}
           <div className="flex-1 min-w-0 xl:pr-6 space-y-8">
             {/* Hero Metric + Trend Chart */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pb-7 border-b border-[#EAE8E4] items-center">
               <div className="md:col-span-5">
-                <div className="text-xs text-[#6E6C68] mb-2">
+                <div className="text-[13px] font-medium text-[#73706B] mb-2">
                   Net cash collected —
                 </div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[38px] font-medium tracking-[-0.03em] leading-none text-[#171717] tabular-nums">
+                  <span className="text-[46px] font-semibold tracking-[-0.035em] leading-none text-[#171717] tabular-nums">
                     {formatINR(
                       data?.financials.net_cash_collected_in_period ?? "0"
                     )}
                   </span>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-[5px] text-xs font-medium border ${
+                <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setTab("alerts")}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[5px] text-[12px] font-medium border bg-white transition-all duration-150 hover:bg-[#FAF9F7] active:scale-[0.98] cursor-pointer ${
                       totalAlerts > 0
-                        ? "bg-[#FBF0ED] text-[#B5503A] border-[#ECD1C9]"
-                        : "bg-[#EEF5F0] text-[#2F6B45] border-[#D4E6DA]"
+                        ? "text-[#9E3F2B] border-[#E2D4D0] hover:border-[#B5503A]/50"
+                        : "text-[#171717] border-[#E2DFDA] hover:border-[#C5C0B8]"
                     }`}
                   >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        totalAlerts > 0 ? "bg-[#B5503A]" : "bg-[#2F6B45]"
+                      }`}
+                    />
                     {totalAlerts > 0
                       ? `${totalAlerts} compliance alert(s)`
                       : "All compliance checks clear"}
-                  </span>
-                  <span className="text-xs text-[#8A8884] tabular-nums">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/finance")}
+                    className="text-[13px] text-[#8A8884] hover:text-[#171717] hover:underline underline-offset-2 transition-colors tabular-nums cursor-pointer"
+                  >
                     Receivables:{" "}
                     {formatINR(
                       data?.financials.outstanding_receivables_total ?? "0"
                     )}
-                  </span>
+                  </button>
                 </div>
               </div>
 
@@ -556,6 +667,7 @@ function AdminOwnerOverview() {
                 <LessonTrendChart
                   bookings={bookings}
                   centerDate={selectedDate}
+                  onSelectDate={setSelectedDate}
                 />
               </div>
             </div>
@@ -563,20 +675,20 @@ function AdminOwnerOverview() {
             {/* Flush Editorial Table matching Ledgerline "Orders at risk" */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-[15px] font-semibold text-[#171717]">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717]">
                     {dayBookings.length > 0
                       ? `Lessons on ${formatWeekdayDay(selectedDate)}`
                       : "Upcoming scheduled lessons"}
                   </h2>
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#EFECE7] text-[#57544F] font-medium tabular-nums">
+                  <span className="text-[12px] px-2 py-0.5 rounded-[4px] bg-[#EFECE7] text-[#57544F] font-medium tabular-nums">
                     {visibleTableLessons.length}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate("/scheduling")}
-                  className="text-xs text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[13px] font-medium text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
                 >
                   <span>Full schedule</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -587,19 +699,19 @@ function AdminOwnerOverview() {
                 <table className="w-full text-left border-collapse table-auto">
                   <thead>
                     <tr className="border-b border-[#EAE8E4]">
-                      <th className="py-2.5 pr-2 text-[11px] font-normal text-[#8A8884]">
+                      <th className="py-2.5 pr-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
                         Booking
                       </th>
-                      <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884]">
+                      <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
                         Learner
                       </th>
-                      <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884]">
-                        Instructor & Vehicle
+                      <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
+                        Assigned
                       </th>
-                      <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884] text-right">
+                      <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] text-right whitespace-nowrap">
                         Time
                       </th>
-                      <th className="py-2.5 pl-2 text-[11px] font-normal text-[#8A8884] text-right">
+                      <th className="py-2.5 pl-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] text-right whitespace-nowrap">
                         Status
                       </th>
                     </tr>
@@ -609,7 +721,7 @@ function AdminOwnerOverview() {
                       <tr>
                         <td
                           colSpan={5}
-                          className="py-6 text-xs text-[#8A8884] text-center"
+                          className="py-6 text-[13px] text-[#8A8884] text-center"
                         >
                           Loading lessons...
                         </td>
@@ -618,7 +730,7 @@ function AdminOwnerOverview() {
                       <tr>
                         <td
                           colSpan={5}
-                          className="py-6 text-xs text-[#8A8884] text-center"
+                          className="py-6 text-[13px] text-[#8A8884] text-center"
                         >
                           No active lessons scheduled for this selection.
                         </td>
@@ -628,30 +740,30 @@ function AdminOwnerOverview() {
                         <tr
                           key={b.id}
                           onClick={() => navigate("/scheduling")}
-                          className="text-[12.5px] hover:bg-[#F5F3EF]/70 cursor-pointer transition-colors"
+                          className="group text-[13.5px] hover:bg-[#F5F3EF]/80 cursor-pointer transition-colors"
                         >
-                          <td className="py-3 pr-2 font-mono text-xs font-medium text-[#171717] whitespace-nowrap">
+                          <td className="py-3.5 pr-1.5 font-mono text-[12px] font-medium text-[#171717] whitespace-nowrap">
                             {b.booking_number}
                           </td>
-                          <td className="py-3 px-2 text-[#171717] max-w-[125px] truncate">
+                          <td className="py-3.5 px-1.5 font-medium text-[14px] text-[#171717] max-w-[125px] truncate">
                             {b.student_name || b.lead_name || "Trial Lead"}
                           </td>
-                          <td className="py-3 px-2 text-[#6E6C68] max-w-[165px] truncate">
+                          <td className="py-3.5 px-1.5 text-[13px] text-[#6E6C68] max-w-[160px] truncate">
                             {b.instructor_name
                               ? shortInstructorName(b.instructor_name)
                               : "Unassigned"}{" "}
                             <span className="text-[#B5B2AC]">·</span>{" "}
-                            <span className="font-mono text-[11px]">
+                            <span className="font-mono text-[12px]">
                               {b.vehicle_label?.split(" ")[0] || "—"}
                             </span>
                           </td>
-                          <td className="py-3 px-2 text-right tabular-nums text-[#171717] whitespace-nowrap">
+                          <td className="py-3.5 px-1.5 text-right tabular-nums text-[#171717] whitespace-nowrap">
                             {formatTimeIST(b.start_time)}
                           </td>
-                          <td className="py-3 pl-2 text-right whitespace-nowrap">
+                          <td className="py-3.5 pl-1.5 text-right whitespace-nowrap">
                             <span className="inline-flex items-center gap-1.5">
                               <StatusBadge status={b.status} />
-                              <ArrowRight className="w-3.5 h-3.5 text-[#8A8884]" />
+                              <ArrowRight className="w-3.5 h-3.5 text-[#8A8884] group-hover:text-[#171717] group-hover:translate-x-0.5 transition-all" />
                             </span>
                           </td>
                         </tr>
@@ -662,35 +774,29 @@ function AdminOwnerOverview() {
               </div>
             </div>
 
-            {/* Recent Activity Strip matching Ledgerline "Recent movement" */}
+            {/* Recent Activity Strip */}
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-[15px] font-semibold text-[#171717]">
+              <div className="flex items-center justify-between mb-2.5">
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717]">
                   Recent activity
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate("/notifications")}
-                  className="text-xs text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Notification outbox</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
               </div>
               <div className="divide-y divide-[#F0EDE8] border-t border-[#EAE8E4]">
                 {recentFeed.length === 0 ? (
-                  <div className="py-4 text-xs text-[#8A8884]">
+                  <div className="py-4 text-[13px] text-[#8A8884]">
                     No recent activity logged yet.
                   </div>
                 ) : (
                   recentFeed.map((item) => (
-                    <div
+                    <button
+                      type="button"
                       key={item.id}
-                      className="py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]"
+                      onClick={() => navigate(item.route)}
+                      className="group w-full text-left py-3.5 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF]/80 flex flex-wrap items-center justify-between gap-3 text-[13.5px] transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-5 h-5 rounded-full bg-[#F3F1ED] flex items-center justify-center shrink-0">
-                          <ArrowDown className="w-3 h-3 text-[#57544F]" />
+                        <span className="w-6 h-6 rounded-full bg-[#F3F1ED] group-hover:bg-[#EAE6DF] flex items-center justify-center shrink-0 transition-colors">
+                          <ArrowDown className="w-3.5 h-3.5 text-[#57544F]" />
                         </span>
                         <span className="font-medium text-[#171717] whitespace-nowrap">
                           {item.kind}
@@ -700,10 +806,11 @@ function AdminOwnerOverview() {
                           {item.detail}
                         </span>
                       </div>
-                      <span className="text-xs text-[#8A8884] tabular-nums whitespace-nowrap">
-                        {item.time}
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[#8A8884] tabular-nums whitespace-nowrap">
+                        <span>{item.time}</span>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-hover:text-[#171717] transition-all" />
                       </span>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>
@@ -711,37 +818,37 @@ function AdminOwnerOverview() {
           </div>
 
           {/* Right Admin Decision & Summary Rail */}
-          <div className="w-full xl:w-[292px] shrink-0 xl:border-l xl:border-[#EAE8E4] xl:pl-6 mt-8 xl:mt-0">
-            <h2 className="text-[16px] font-semibold text-[#171717] mb-4">
+          <div className="w-full xl:w-[296px] shrink-0 xl:border-l xl:border-[#EAE8E4] xl:pl-6 mt-8 xl:mt-0">
+            <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[#171717] mb-4">
               Admin control panel
             </h2>
 
-            {/* Recessed Date Stepper Card matching Ledgerline Quantity Box */}
+            {/* Recessed Date Stepper Card */}
             <div className="mb-5">
-              <div className="text-xs text-[#6E6C68] mb-1.5">
+              <div className="text-[13px] text-[#6E6C68] mb-2">
                 Schedule window
               </div>
-              <div className="flex items-center justify-between h-11 px-3 rounded-[8px] border border-[#E2DFDA] bg-[#F7F6F4]">
+              <div className="flex items-center justify-between h-12 px-3 rounded-[8px] border border-[#E2DFDA] hover:border-[#C5C0B8] bg-[#F7F6F4] transition-colors">
                 <button
                   type="button"
                   onClick={() => setSelectedDate(shiftDateISO(selectedDate, -1))}
-                  className="p-1 text-[#57544F] hover:text-[#171717] cursor-pointer"
+                  className="p-1.5 rounded-[5px] text-[#57544F] hover:text-[#171717] hover:bg-[#EAE7E1] active:scale-[0.9] transition-all cursor-pointer"
                   aria-label="Previous day"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <div className="text-center">
-                  <span className="text-sm font-semibold text-[#171717] tabular-nums">
+                  <span className="text-[14px] font-semibold text-[#171717] tabular-nums">
                     {formatWeekdayDay(selectedDate)}
                   </span>
-                  <span className="text-xs text-[#8A8884] ml-1.5 tabular-nums">
+                  <span className="text-[12.5px] text-[#8A8884] ml-1.5 tabular-nums">
                     ({dayBookings.length} lessons)
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedDate(shiftDateISO(selectedDate, 1))}
-                  className="p-1 text-[#57544F] hover:text-[#171717] cursor-pointer"
+                  className="p-1.5 rounded-[5px] text-[#57544F] hover:text-[#171717] hover:bg-[#EAE7E1] active:scale-[0.9] transition-all cursor-pointer"
                   aria-label="Next day"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -749,54 +856,96 @@ function AdminOwnerOverview() {
               </div>
             </div>
 
-            {/* Clean Hairline Key-Value Metrics */}
-            <dl className="divide-y divide-[#F0EDE8] text-[13px] border-t border-[#F0EDE8]">
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Active students</dt>
-                <dd className="font-medium text-[#171717] tabular-nums">
+            {/* Interactive Hairline Key-Value Drilldowns */}
+            <div className="divide-y divide-[#F0EDE8] text-[13.5px] border-t border-[#F0EDE8]">
+              <button
+                type="button"
+                onClick={() => navigate("/students")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Active students
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
                   {data?.learners_and_enrolments.active_students ?? 0} learners
-                </dd>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Available vehicles</dt>
-                <dd className="font-medium text-[#171717] tabular-nums">
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/fleet")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Available vehicles
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
                   {availableVehiclesCount} / {vehicles.length} ready
-                </dd>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Enquiry conversion</dt>
-                <dd className="font-medium text-[#171717] tabular-nums">
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/enquiries")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Enquiry conversion
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
                   {data?.enquiries.conversion_rate_percent ?? 0}% (
                   {data?.enquiries.total_converted_all_time ?? 0}/
                   {data?.enquiries.total_enquiries ?? 0})
-                </dd>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Tracked op. margin</dt>
-                <dd className="font-medium text-[#171717] tabular-nums">
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("financials")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Tracked op. margin
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#2F6B45] tabular-nums">
                   {formatINR(
                     data?.costs_and_margin
                       .estimated_operating_margin_on_tracked_costs ?? "0"
                   )}
-                </dd>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Instructor utilisation</dt>
-                <dd className="font-medium text-[#171717] tabular-nums">
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("instructors")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Instructor utilisation
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
                   {data?.utilisation.instructor_utilisation_percent ?? 0}%
-                </dd>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <dt className="text-[#6E6C68]">Compliance alerts</dt>
-                <dd
-                  className={`font-medium tabular-nums ${
-                    totalAlerts > 0 ? "text-[#B5503A]" : "text-[#2F6B45]"
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("alerts")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Compliance alerts
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 font-medium tabular-nums ${
+                    totalAlerts > 0 ? "text-[#9E3F2B]" : "text-[#44423E]"
                   }`}
                 >
                   {totalAlerts > 0 ? `${totalAlerts} due` : "Clear"}
-                </dd>
-              </div>
-            </dl>
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+            </div>
 
             {/* Primary & Secondary Editorial Action Stack */}
             <div className="mt-6 space-y-2.5">
@@ -831,7 +980,7 @@ function AdminOwnerOverview() {
 
       {/* FINANCIALS & GST TAB */}
       {data && tab === "financials" && (
-        <div className="space-y-6">
+        <div className="space-y-6 fg-animate-fade">
           <KpiStrip
             items={[
               {
@@ -839,44 +988,48 @@ function AdminOwnerOverview() {
                 value: formatINR(data.financials.net_cash_collected_in_period),
                 icon: <Wallet className="w-4 h-4" />,
                 hint: `Gross: ${formatINR(data.financials.payments_collected_in_period)}`,
+                onClick: () => navigate("/finance"),
               },
               {
                 label: "Outstanding Receivables",
                 value: formatINR(data.financials.outstanding_receivables_total),
                 icon: <TrendingUp className="w-4 h-4" />,
+                onClick: () => navigate("/finance"),
               },
               {
                 label: "Active Enrolments",
                 value: data.learners_and_enrolments.active_enrolments,
                 icon: <BookOpen className="w-4 h-4" />,
+                onClick: () => navigate("/courses"),
               },
               {
                 label: "First-Try RTO Pass",
                 value: `${data.licensing.first_attempt_pass_rate_percent}%`,
                 icon: <Award className="w-4 h-4" />,
+                onClick: () => navigate("/licensing"),
               },
             ]}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5">
-              <h3 className="text-sm font-semibold text-[#171717] mb-3">
+            <div className="rounded-[8px] border border-[#EAE8E4] hover:border-[#C5C0B8] bg-white p-5 transition-all duration-200">
+              <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5">
                 Billing & GST Breakdown (Period)
               </h3>
-              <dl className="space-y-2.5 text-[13px]">
-                <div className="flex justify-between">
+              <dl className="space-y-2.5 text-[13.5px]">
+                <div className="flex justify-between hover:text-[#171717] transition-colors">
                   <dt className="text-[#6E6C68]">School Service Fees (Excl. Tax)</dt>
                   <dd className="font-medium tabular-nums">
                     {formatINR(data.financials.billed_school_service_fees)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between hover:text-[#171717] transition-colors">
                   <dt className="text-[#6E6C68]">GST Tax Billed</dt>
                   <dd className="font-medium tabular-nums">
                     {formatINR(data.financials.billed_gst_tax)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between hover:text-[#171717] transition-colors">
                   <dt className="text-[#6E6C68]">
                     Government RTO Fees (Exempt)
                   </dt>
@@ -893,11 +1046,11 @@ function AdminOwnerOverview() {
               </dl>
             </div>
 
-            <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5">
-              <h3 className="text-sm font-semibold text-[#171717] mb-3">
+            <div className="rounded-[8px] border border-[#EAE8E4] hover:border-[#C5C0B8] bg-white p-5 transition-all duration-200">
+              <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5">
                 Tracked Costs & Operating Margin
               </h3>
-              <dl className="space-y-2.5 text-[13px]">
+              <dl className="space-y-2.5 text-[13.5px]">
                 <div className="flex justify-between">
                   <dt className="text-[#6E6C68]">
                     School Fees Billed (Excl. GST & Govt)
@@ -940,7 +1093,7 @@ function AdminOwnerOverview() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div>
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 Revenue by Course
               </h3>
               <DataTable
@@ -988,7 +1141,7 @@ function AdminOwnerOverview() {
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 Collections by Payment Method
               </h3>
               <DataTable
@@ -1022,7 +1175,7 @@ function AdminOwnerOverview() {
       )}
 
       {data && tab === "instructors" && (
-        <div className="space-y-3">
+        <div className="space-y-3 fg-animate-fade">
           <div className="text-xs text-[#6E6C68]">
             Overall Instructor Utilisation:{" "}
             <strong className="text-[#171717]">
@@ -1080,7 +1233,7 @@ function AdminOwnerOverview() {
       )}
 
       {data && tab === "fleet" && (
-        <div className="space-y-3">
+        <div className="space-y-3 fg-animate-fade">
           <div className="text-xs text-[#6E6C68]">
             Fleet Utilisation:{" "}
             <strong className="text-[#171717]">
@@ -1147,9 +1300,9 @@ function AdminOwnerOverview() {
       )}
 
       {data && tab === "alerts" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5">
-            <h3 className="text-sm font-semibold text-[#171717] mb-3 flex items-center gap-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 fg-animate-fade">
+          <div className="rounded-[8px] border border-[#EAE8E4] hover:border-[#C5C0B8] bg-white p-5 transition-all duration-200">
+            <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5 flex items-center gap-2">
               <Car className="w-4 h-4 text-[#8A8884]" />
               Vehicle Compliance & Service Due (Next 30 Days)
             </h3>
@@ -1160,12 +1313,15 @@ function AdminOwnerOverview() {
             ) : (
               <div className="space-y-2.5">
                 {fleetAlerts.map((item) => (
-                  <div
+                  <button
+                    type="button"
                     key={item.vehicle_id}
-                    className="border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 text-xs"
+                    onClick={() => navigate("/fleet")}
+                    className="group w-full text-left border border-[#EAE8E4] hover:border-[#C5C0B8] bg-[#FAF9F7] hover:bg-white rounded-[6px] p-3 text-xs transition-all duration-150 cursor-pointer"
                   >
-                    <div className="font-mono font-semibold text-[#171717]">
-                      {item.registration_number}
+                    <div className="font-mono font-semibold text-[#171717] flex items-center justify-between">
+                      <span>{item.registration_number}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:text-[#171717] transition-all" />
                     </div>
                     <div className="mt-1.5 space-y-1">
                       {item.alerts.map((a, idx) => (
@@ -1180,14 +1336,14 @@ function AdminOwnerOverview() {
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
           </div>
 
-          <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5">
-            <h3 className="text-sm font-semibold text-[#171717] mb-3 flex items-center gap-2">
+          <div className="rounded-[8px] border border-[#EAE8E4] hover:border-[#C5C0B8] bg-white p-5 transition-all duration-200">
+            <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5 flex items-center gap-2">
               <Award className="w-4 h-4 text-[#8A8884]" />
               Expiring Learner's Licences (Next 30 Days)
             </h3>
@@ -1198,9 +1354,11 @@ function AdminOwnerOverview() {
             ) : (
               <div className="space-y-2.5">
                 {llAlerts.map((lc) => (
-                  <div
+                  <button
+                    type="button"
                     key={lc.id}
-                    className="border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 text-xs flex justify-between items-center"
+                    onClick={() => navigate("/licensing")}
+                    className="group w-full text-left border border-[#EAE8E4] hover:border-[#C5C0B8] bg-[#FAF9F7] hover:bg-white rounded-[6px] p-3 text-xs flex justify-between items-center transition-all duration-150 cursor-pointer"
                   >
                     <div>
                       <div className="font-medium text-[#171717]">
@@ -1210,10 +1368,11 @@ function AdminOwnerOverview() {
                         Student #{lc.student_id} · {lc.rto_office}
                       </div>
                     </div>
-                    <span className="text-[#B5503A] font-medium tabular-nums">
-                      Expires {formatDateIST(lc.ll_expiry_date)}
+                    <span className="text-[#B5503A] font-medium tabular-nums inline-flex items-center gap-1">
+                      <span>Expires {formatDateIST(lc.ll_expiry_date)}</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -1286,60 +1445,68 @@ function ReceptionOverview() {
       {/* Main Editorial Area */}
       <div className="flex-1 min-w-0 xl:pr-6 space-y-8">
         <div>
-          <div className="flex items-center gap-2 text-xs text-[#8A8884] mb-1.5">
+          <div className="flex items-center gap-2 text-[12.5px] text-[#8A8884] mb-1.5">
             <span>Front Desk</span>
             <span className="text-[#C5C0B8]">/</span>
             <span className="text-[#57544F] font-medium">Reception Operations</span>
           </div>
-          <h1 className="text-[30px] font-semibold tracking-[-0.025em] leading-tight text-[#171717]">
+          <h1 className="text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-[#171717]">
             Operations Desk
           </h1>
-          <p className="text-[13px] text-[#6E6C68] mt-1">
-            Enquiries, trials, enrolments, lessons, and fee collection · Pune Flagship
+          <p className="text-[14.5px] text-[#6E6C68] mt-1.5 leading-relaxed">
+            Enquiries, trials, enrolments, lessons, and fee collection
           </p>
         </div>
 
         {/* Hero Metric + 7-Day Lesson Chart */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pb-7 border-b border-[#EAE8E4] items-center">
           <div className="md:col-span-5">
-            <div className="text-xs text-[#6E6C68] mb-2">
+            <div className="text-[13px] font-medium text-[#73706B] mb-2">
               Enquiry conversion —
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-[38px] font-medium tracking-[-0.03em] leading-none text-[#171717] tabular-nums">
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-[46px] font-semibold tracking-[-0.035em] leading-none text-[#171717] tabular-nums">
                 {metrics?.conversion_rate_percent ?? 0}%
               </span>
-              <span className="text-sm text-[#6E6C68]">converted</span>
+              <span className="text-[15px] text-[#73706B]">converted</span>
             </div>
-            <div className="mt-3">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-[5px] text-xs font-medium bg-[#F5EBE7] text-[#9E4731] border border-[#ECD1C9] tabular-nums">
+            <div className="mt-3.5">
+              <button
+                type="button"
+                onClick={() => navigate("/enquiries")}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[5px] text-[12px] font-medium bg-white text-[#57544F] hover:text-[#171717] hover:border-[#C5C0B8] hover:bg-[#FAF9F7] active:scale-[0.98] border border-[#E2DFDA] tabular-nums transition-all duration-150 cursor-pointer"
+              >
                 {metrics?.converted_count ?? 0} of {metrics?.total_enquiries ?? 0}{" "}
                 enquiries
-              </span>
+              </button>
             </div>
           </div>
           <div className="md:col-span-7">
-            <LessonTrendChart bookings={bookings} centerDate={selectedDate} />
+            <LessonTrendChart
+              bookings={bookings}
+              centerDate={selectedDate}
+              onSelectDate={setSelectedDate}
+            />
           </div>
         </div>
 
         {/* Flush Lesson Table */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-[15px] font-semibold text-[#171717]">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717]">
                 {dayBookings.length > 0
                   ? `Lessons on ${formatWeekdayDay(selectedDate)}`
                   : "Upcoming lessons"}
               </h2>
-              <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#EFECE7] text-[#57544F] font-medium tabular-nums">
+              <span className="text-[12px] px-2 py-0.5 rounded-[4px] bg-[#EFECE7] text-[#57544F] font-medium tabular-nums">
                 {visibleLessons.length}
               </span>
             </div>
             <button
               type="button"
               onClick={() => navigate("/scheduling")}
-              className="text-xs text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
+              className="text-[13px] font-medium text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
             >
               <span>All lessons</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1350,19 +1517,19 @@ function ReceptionOverview() {
             <table className="w-full text-left border-collapse table-auto">
               <thead>
                 <tr className="border-b border-[#EAE8E4]">
-                  <th className="py-2.5 pr-2 text-[11px] font-normal text-[#8A8884]">
+                  <th className="py-2.5 pr-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
                     Booking
                   </th>
-                  <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884]">
+                  <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
                     Learner
                   </th>
-                  <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884]">
-                    Instructor & Vehicle
+                  <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] whitespace-nowrap">
+                    Assigned
                   </th>
-                  <th className="py-2.5 px-2 text-[11px] font-normal text-[#8A8884] text-right">
+                  <th className="py-2.5 px-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] text-right whitespace-nowrap">
                     Time
                   </th>
-                  <th className="py-2.5 pl-2 text-[11px] font-normal text-[#8A8884] text-right">
+                  <th className="py-2.5 pl-1.5 text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772] text-right whitespace-nowrap">
                     Status
                   </th>
                 </tr>
@@ -1372,7 +1539,7 @@ function ReceptionOverview() {
                   <tr>
                     <td
                       colSpan={5}
-                      className="py-6 text-xs text-[#8A8884] text-center"
+                      className="py-6 text-[13px] text-[#8A8884] text-center"
                     >
                       Loading timetable...
                     </td>
@@ -1381,7 +1548,7 @@ function ReceptionOverview() {
                   <tr>
                     <td
                       colSpan={5}
-                      className="py-6 text-xs text-[#8A8884] text-center"
+                      className="py-6 text-[13px] text-[#8A8884] text-center"
                     >
                       No active bookings found.
                     </td>
@@ -1391,28 +1558,31 @@ function ReceptionOverview() {
                     <tr
                       key={b.id}
                       onClick={() => navigate("/scheduling")}
-                      className="text-[12.5px] hover:bg-[#F5F3EF]/70 cursor-pointer"
+                      className="group text-[13.5px] hover:bg-[#F5F3EF]/80 cursor-pointer transition-colors"
                     >
-                      <td className="py-3 pr-2 font-mono text-xs font-medium text-[#171717] whitespace-nowrap">
+                      <td className="py-3.5 pr-1.5 font-mono text-[12px] font-medium text-[#171717] whitespace-nowrap">
                         {b.booking_number}
                       </td>
-                      <td className="py-3 px-2 text-[#171717] max-w-[125px] truncate">
+                      <td className="py-3.5 px-1.5 font-medium text-[14px] text-[#171717] max-w-[125px] truncate">
                         {b.student_name || b.lead_name || "Trial Lead"}
                       </td>
-                      <td className="py-3 px-2 text-[#6E6C68] max-w-[165px] truncate">
+                      <td className="py-3.5 px-1.5 text-[13px] text-[#6E6C68] max-w-[160px] truncate">
                         {b.instructor_name
                           ? shortInstructorName(b.instructor_name)
                           : "Unassigned"}{" "}
                         ·{" "}
-                        <span className="font-mono text-[11px]">
+                        <span className="font-mono text-[12px]">
                           {b.vehicle_label?.split(" ")[0] || "—"}
                         </span>
                       </td>
-                      <td className="py-3 px-2 text-right tabular-nums text-[#171717] whitespace-nowrap">
+                      <td className="py-3.5 px-1.5 text-right tabular-nums text-[#171717] whitespace-nowrap">
                         {formatTimeIST(b.start_time)}
                       </td>
-                      <td className="py-3 pl-2 text-right whitespace-nowrap">
-                        <StatusBadge status={b.status} />
+                      <td className="py-3.5 pl-1.5 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          <StatusBadge status={b.status} />
+                          <ArrowRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:text-[#171717] group-hover:translate-x-0.5 transition-all" />
+                        </span>
                       </td>
                     </tr>
                   ))
@@ -1424,14 +1594,14 @@ function ReceptionOverview() {
 
         {/* Recent Enquiries / Notifications Feed */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-[15px] font-semibold text-[#171717]">
+          <div className="flex items-center justify-between mb-2.5">
+            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717]">
               Recent desk activity
             </h2>
             <button
               type="button"
               onClick={() => navigate("/enquiries")}
-              className="text-xs text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
+              className="text-[13px] font-medium text-[#6E6C68] hover:text-[#171717] inline-flex items-center gap-1 cursor-pointer"
             >
               <span>All enquiries</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1441,13 +1611,16 @@ function ReceptionOverview() {
             {(notifications.length > 0 ? notifications.slice(0, 4) : leads.slice(0, 4)).map(
               (item) => {
                 const isNotif = "event_type" in item;
+                const route = isNotif ? "/notifications" : "/enquiries";
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={`${isNotif ? "n" : "l"}-${item.id}`}
-                    className="py-3 flex items-center justify-between gap-3 text-[13px]"
+                    onClick={() => navigate(route)}
+                    className="group w-full text-left py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF]/80 flex items-center justify-between gap-3 text-[13px] transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-[#F3F1ED] flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-[#F3F1ED] group-hover:bg-[#EAE6DF] flex items-center justify-center shrink-0 transition-colors">
                         <ArrowUpRight className="w-3 h-3 text-[#57544F]" />
                       </span>
                       <span className="font-medium text-[#171717] truncate">
@@ -1463,10 +1636,11 @@ function ReceptionOverview() {
                           : `${(item as Lead).phone} · ${humanizeEnum((item as Lead).status)}`}
                       </span>
                     </div>
-                    <span className="text-xs text-[#8A8884] tabular-nums whitespace-nowrap">
-                      {formatDateTimeIST(item.created_at)}
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#8A8884] tabular-nums whitespace-nowrap">
+                      <span>{formatDateTimeIST(item.created_at)}</span>
+                      <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-hover:text-[#171717] transition-all" />
                     </span>
-                  </div>
+                  </button>
                 );
               }
             )}
@@ -1475,59 +1649,81 @@ function ReceptionOverview() {
       </div>
 
       {/* Right Desk Decision Rail */}
-      <div className="w-full xl:w-[292px] shrink-0 xl:border-l xl:border-[#EAE8E4] xl:pl-6 mt-8 xl:mt-0">
-        <h2 className="text-[16px] font-semibold text-[#171717] mb-4">
+      <div className="w-full xl:w-[296px] shrink-0 xl:border-l xl:border-[#EAE8E4] xl:pl-6 mt-8 xl:mt-0">
+        <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[#171717] mb-4">
           Daily dispatch
         </h2>
 
         <div className="mb-5">
-          <div className="text-xs text-[#6E6C68] mb-1.5">Schedule date</div>
-          <div className="flex items-center justify-between h-11 px-3 rounded-[8px] border border-[#E2DFDA] bg-[#F7F6F4]">
+          <div className="text-[13px] text-[#6E6C68] mb-2">Schedule date</div>
+          <div className="flex items-center justify-between h-12 px-3 rounded-[8px] border border-[#E2DFDA] hover:border-[#C5C0B8] bg-[#F7F6F4] transition-colors">
             <button
               type="button"
               onClick={() => setSelectedDate(shiftDateISO(selectedDate, -1))}
-              className="p-1 text-[#57544F] hover:text-[#171717] cursor-pointer"
+              className="p-1.5 rounded-[5px] text-[#57544F] hover:text-[#171717] hover:bg-[#EAE7E1] active:scale-[0.9] transition-all cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="text-center">
-              <span className="text-sm font-semibold text-[#171717] tabular-nums">
+              <span className="text-[14px] font-semibold text-[#171717] tabular-nums">
                 {formatWeekdayDay(selectedDate)}
               </span>
-              <span className="text-xs text-[#8A8884] ml-1.5 tabular-nums">
+              <span className="text-[12.5px] text-[#8A8884] ml-1.5 tabular-nums">
                 ({dayBookings.length} lessons)
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSelectedDate(shiftDateISO(selectedDate, 1))}
-              className="p-1 text-[#57544F] hover:text-[#171717] cursor-pointer"
+              className="p-1.5 rounded-[5px] text-[#57544F] hover:text-[#171717] hover:bg-[#EAE7E1] active:scale-[0.9] transition-all cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <dl className="divide-y divide-[#F0EDE8] text-[13px] border-t border-[#F0EDE8]">
-          <div className="py-2.5 flex items-center justify-between">
-            <dt className="text-[#6E6C68]">Active students</dt>
-            <dd className="font-medium text-[#171717] tabular-nums">
-              {studentsTotal}
-            </dd>
-          </div>
-          <div className="py-2.5 flex items-center justify-between">
-            <dt className="text-[#6E6C68]">Available fleet</dt>
-            <dd className="font-medium text-[#171717] tabular-nums">
-              {availableVehiclesCount} / {vehicles.length} vehicles
-            </dd>
-          </div>
-          <div className="py-2.5 flex items-center justify-between">
-            <dt className="text-[#6E6C68]">Open enquiries</dt>
-            <dd className="font-medium text-[#171717] tabular-nums">
-              {(metrics?.total_enquiries ?? 0) - (metrics?.converted_count ?? 0)}
-            </dd>
-          </div>
-        </dl>
+            {/* Interactive Hairline Desk Drilldowns */}
+            <div className="divide-y divide-[#F0EDE8] text-[13.5px] border-t border-[#F0EDE8]">
+              <button
+                type="button"
+                onClick={() => navigate("/students")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Active students
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
+                  {studentsTotal}
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/fleet")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Available fleet
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
+                  {availableVehiclesCount} / {vehicles.length} vehicles
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/enquiries")}
+                className="group w-full py-3 px-2 -mx-2 rounded-[6px] hover:bg-[#F5F3EF] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span className="text-[#6E6C68] group-hover:text-[#171717] transition-colors">
+                  Open enquiries
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#171717] tabular-nums">
+                  {(metrics?.total_enquiries ?? 0) - (metrics?.converted_count ?? 0)}
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                </span>
+              </button>
+            </div>
 
         <div className="mt-6 space-y-2.5">
           <button
@@ -1627,27 +1823,31 @@ function InstructorOverview() {
               label: "Upcoming Lessons",
               value: dash.upcoming_lessons.length,
               icon: <Calendar className="w-4 h-4" />,
+              onClick: () => navigate("/scheduling"),
             },
             {
               label: "Completed Lessons",
               value: dash.teaching_summary.completed_lessons,
               icon: <CheckCircle2 className="w-4 h-4" />,
+              onClick: () => navigate("/scheduling"),
             },
             {
               label: "Teaching Hours",
               value: `${dash.teaching_summary.total_hours} hrs`,
               icon: <Clock className="w-4 h-4" />,
+              onClick: () => navigate("/finance"),
             },
             {
               label: "Active Shifts",
               value: dash.shifts.length,
               icon: <Users className="w-4 h-4" />,
+              onClick: () => navigate("/scheduling"),
             },
           ]}
         />
       )}
 
-      <h3 className="text-sm font-semibold text-[#171717] mb-3">
+      <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3">
         Upcoming Assigned Lessons
       </h3>
       <DataTable
@@ -1813,7 +2013,7 @@ function StudentOverview() {
       />
 
       {!loading && !student && (
-        <div className="rounded-[8px] border border-[#EFE0C4] bg-[#FDF6EA] p-4 text-sm text-[#94611F] mb-5">
+        <div className="rounded-[8px] border border-[#E2DFDA] bg-[#FAF9F7] p-4 text-sm text-[#44423E] mb-5">
           Your login account is not yet linked to a student profile. Please ask FirstGear reception to link your profile.
         </div>
       )}
@@ -1826,6 +2026,7 @@ function StudentOverview() {
                 label: "Bookable Driving Credits",
                 value: totalRemainingLessons,
                 icon: <BookOpen className="w-4 h-4" />,
+                onClick: () => navigate("/courses"),
               },
               {
                 label: "Upcoming Lessons",
@@ -1833,16 +2034,19 @@ function StudentOverview() {
                   ["scheduled", "rescheduled"].includes(b.status)
                 ).length,
                 icon: <Calendar className="w-4 h-4" />,
+                onClick: () => navigate("/scheduling"),
               },
               {
                 label: "Licence Status",
                 value: humanizeEnum(student.licence_status),
                 icon: <Award className="w-4 h-4" />,
+                onClick: () => navigate("/licensing"),
               },
               {
                 label: "Outstanding Balance",
                 value: formatINR(outstanding),
                 icon: <Wallet className="w-4 h-4" />,
+                onClick: () => navigate("/finance"),
               },
             ]}
           />
@@ -1850,20 +2054,20 @@ function StudentOverview() {
           {pendingReview && (
             <form
               onSubmit={handleSubmitReview}
-              className="rounded-[8px] border border-[#ECD1C9] bg-[#FBF0ED]/60 p-4 mb-5 flex flex-col sm:flex-row sm:items-end gap-3"
+              className="rounded-[8px] border border-[#E2DFDA] bg-white p-4 mb-5 flex flex-col sm:flex-row sm:items-end gap-3"
             >
               <div className="flex-1">
                 <div className="text-sm font-semibold text-[#171717]">
                   Course Completion Review Requested
                 </div>
-                <p className="text-xs text-[#57544F] mt-0.5 mb-2">
+                <p className="text-[13px] text-[#57544F] mt-0.5 mb-2">
                   Congratulations! Share feedback on your training experience.
                 </p>
                 <div className="flex gap-2">
                   <select
                     value={reviewRating}
                     onChange={(e) => setReviewRating(Number(e.target.value))}
-                    className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] px-2.5 text-xs"
+                    className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] px-3 text-[13.5px]"
                   >
                     {[5, 4, 3, 2, 1].map((n) => (
                       <option key={n} value={n}>
@@ -1888,7 +2092,7 @@ function StudentOverview() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
             <div className="lg:col-span-2">
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 My Lesson Bookings
               </h3>
               <DataTable
@@ -1935,25 +2139,25 @@ function StudentOverview() {
             </div>
 
             <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#171717]">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Readiness & Enrolment
               </h3>
               {enrollments.map((e) => (
                 <div
                   key={e.id}
-                  className="text-xs border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex justify-between items-center"
+                  className="text-[13px] border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex justify-between items-center"
                 >
                   <div>
                     <div className="font-medium text-[#171717]">
                       {e.course_name_snapshot}
                     </div>
-                    <div className="text-[#8A8884]">{e.enrollment_number}</div>
+                    <div className="text-[12px] text-[#73706B]">{e.enrollment_number}</div>
                   </div>
                   <StatusBadge status={e.status} />
                 </div>
               ))}
               {readiness && (
-                <div className="border-t border-[#EAE8E4] pt-3 text-xs space-y-2">
+                <div className="border-t border-[#EAE8E4] pt-3 text-[13px] space-y-2">
                   <div className="flex justify-between">
                     <span className="text-[#6E6C68]">Theory Passed</span>
                     <span className="font-medium text-[#171717] tabular-nums">
@@ -2077,7 +2281,7 @@ function ParentOverview() {
             <select
               value={selectedId || ""}
               onChange={(e) => setSelectedId(Number(e.target.value))}
-              className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs font-medium text-[#171717]"
+              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
             >
               {children.map((ch) => (
                 <option key={ch.id} value={ch.id}>
@@ -2103,6 +2307,7 @@ function ParentOverview() {
                 label: "Remaining Driving Credits",
                 value: remainingCredits,
                 icon: <GraduationCap className="w-4 h-4" />,
+                onClick: () => navigate("/courses"),
               },
               {
                 label: "Average Rating",
@@ -2112,6 +2317,7 @@ function ParentOverview() {
                     ? `${progress.average_overall_rating} / 5`
                     : "Restricted",
                 icon: <TrendingUp className="w-4 h-4" />,
+                onClick: () => navigate("/progress"),
               },
               {
                 label: "Licence Milestone",
@@ -2119,24 +2325,26 @@ function ParentOverview() {
                   licences[0]?.stage || activeChild.licence_status
                 ),
                 icon: <Award className="w-4 h-4" />,
+                onClick: () => navigate("/licensing"),
               },
               {
                 label: "Outstanding Fees",
                 value: formatINR(outstanding),
                 icon: <Wallet className="w-4 h-4" />,
+                onClick: () => navigate("/finance"),
               },
             ]}
           />
 
           {progressDenied && (
-            <div className="rounded-[8px] border border-[#EFE0C4] bg-[#FDF6EA] p-3.5 text-xs text-[#94611F] mb-5">
+            <div className="rounded-[8px] border border-[#E2DFDA] bg-[#FAF9F7] p-4 text-[13px] text-[#44423E] mb-5">
               {progressDenied}
             </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div>
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 Recent Lesson Evaluations & Focus Areas
               </h3>
               <DataTable
@@ -2183,7 +2391,7 @@ function ParentOverview() {
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 Scheduled & Recent Lessons
               </h3>
               <DataTable

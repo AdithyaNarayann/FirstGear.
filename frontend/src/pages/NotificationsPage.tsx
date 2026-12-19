@@ -110,9 +110,9 @@ export function NotificationsPage() {
           <div className="font-medium text-[#171717]">
             {n.subject || humanizeEnum(n.event_type)}
           </div>
-          <div className="text-xs text-[#57544F] mt-0.5">{n.body}</div>
+          <div className="text-[13px] text-[#57544F] mt-0.5">{n.body}</div>
           {n.last_error && (
-            <div className="text-[11px] text-[#B5503A] mt-0.5">
+            <div className="text-[12px] text-[#B5503A] mt-0.5">
               Error: {n.last_error}
             </div>
           )}
@@ -244,7 +244,7 @@ export function NotificationsPage() {
             setStatusFilter(e.target.value);
             setPage(1);
           }}
-          className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
         >
           <option value="">All Statuses</option>
           <option value="pending">Pending</option>

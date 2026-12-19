@@ -395,7 +395,7 @@ export function DocumentsPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
         >
           <option value="">All Verification States</option>
           <option value="pending">Pending</option>
@@ -405,7 +405,7 @@ export function DocumentsPage() {
         <select
           value={ownerFilter}
           onChange={(e) => setOwnerFilter(e.target.value)}
-          className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
         >
           <option value="">All Record Types</option>
           <option value="student">Student</option>

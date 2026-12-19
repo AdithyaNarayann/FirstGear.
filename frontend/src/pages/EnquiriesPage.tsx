@@ -367,13 +367,13 @@ export function EnquiriesPage() {
           className="flex items-center gap-2"
         >
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#8A8884] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#8A8884] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, phone, email..."
-              className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white pl-9 pr-3 text-xs text-[#171717] placeholder:text-[#9C9993] w-64 focus:outline-none focus:border-[#1C1C1B]"
+              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-72 focus:outline-none focus:border-[#1C1C1B]"
             />
           </div>
           <button type="submit" className={btnSecondary}>
@@ -387,7 +387,7 @@ export function EnquiriesPage() {
             setSourceFilter(e.target.value);
             setPage(1);
           }}
-          className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs font-medium text-[#171717]"
+          className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
         >
           <option value="">All Sources</option>
           <option value="phone">Phone</option>
@@ -413,7 +413,7 @@ export function EnquiriesPage() {
             render: (l) => (
               <div>
                 <div className="font-medium text-[#171717]">{l.full_name}</div>
-                <div className="text-[11px] text-[#8A8884]">
+                <div className="text-[12.5px] text-[#73706B]">
                   {l.phone} {l.email ? `• ${l.email}` : ""}
                 </div>
               </div>
@@ -424,8 +424,10 @@ export function EnquiriesPage() {
             header: "Vehicle & Licence",
             render: (l) => (
               <div>
-                <div>{humanizeEnum(l.vehicle_interest)}</div>
-                <div className="text-[11px] text-[#8A8884]">
+                <div className="text-[13.5px] text-[#171717]">
+                  {humanizeEnum(l.vehicle_interest)}
+                </div>
+                <div className="text-[12.5px] text-[#73706B]">
                   {l.has_learner_license ? "Has LL" : "Needs LL"} •{" "}
                   {l.requested_trial ? "Trial Req." : "Direct"}
                 </div>
@@ -772,13 +774,13 @@ export function EnquiriesPage() {
 
             {/* Convert to Student */}
             {!["converted", "lost"].includes(selected.status) && (
-              <div className="border border-[#ECD1C9] bg-[#F5EBE7] rounded-md p-3.5 space-y-2.5">
-                <div className="text-xs font-semibold text-[#171717]">
+              <div className="border border-[#E2DFDA] bg-[#FAF9F7] rounded-[6px] p-4 space-y-2.5">
+                <div className="text-[13px] font-semibold text-[#171717]">
                   Convert to Student Profile (Zero Re-entry)
                 </div>
                 {selected.requested_trial &&
                   selected.status !== "trial_completed" && (
-                    <p className="text-[11px] text-[#94611F]">
+                    <p className="text-xs text-[#9E3F2B]">
                       This lead requested a trial lesson; trial must be completed before conversion.
                     </p>
                   )}

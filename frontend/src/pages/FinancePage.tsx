@@ -698,7 +698,7 @@ export function FinancePage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+              className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
             >
               <option value="">All Invoice Statuses</option>
               <option value="issued">Issued</option>
@@ -783,7 +783,7 @@ export function FinancePage() {
           </div>
 
           <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
-            <h3 className="text-sm font-semibold text-[#171717] mb-3">
+            <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5">
               Collections by Payment Method
             </h3>
             {reconciliation.by_payment_method.length === 0 ? (
@@ -793,15 +793,15 @@ export function FinancePage() {
                 {reconciliation.by_payment_method.map((m) => (
                   <div
                     key={m.payment_method}
-                    className="border border-[#EAE8E4] rounded-[4px] p-3 bg-[#FAF9F7]"
+                    className="border border-[#EAE8E4] hover:border-[#C5C0B8] hover:bg-white hover:shadow-2xs rounded-[6px] p-3.5 bg-[#FAF9F7] transition-all duration-150"
                   >
-                    <div className="text-xs text-[#8A8884] uppercase">
+                    <div className="text-[11px] font-semibold tracking-[0.07em] text-[#7A7772] uppercase">
                       {humanizeEnum(m.payment_method)}
                     </div>
-                    <div className="text-base font-semibold text-[#171717] tabular-nums mt-1">
+                    <div className="text-[20px] font-semibold tracking-[-0.02em] text-[#171717] tabular-nums mt-1.5">
                       {formatINR(m.amount)}
                     </div>
-                    <div className="text-xs text-[#8A8884]">
+                    <div className="text-[12px] text-[#73706B] mt-0.5">
                       {m.count} transaction(s)
                     </div>
                   </div>
@@ -845,8 +845,10 @@ export function FinancePage() {
                 </div>
               </div>
               <div className="text-right tabular-nums">
-                <div className="text-xs text-[#8A8884]">Outstanding Balance</div>
-                <div className="text-xl font-semibold text-[#171717]">
+                <div className="text-[11.5px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                  Outstanding Balance
+                </div>
+                <div className="text-[24px] font-semibold tracking-[-0.03em] text-[#171717] mt-0.5">
                   {formatINR(selectedInvoice.outstanding_balance)}
                 </div>
               </div>
@@ -1018,17 +1020,17 @@ export function FinancePage() {
                   {selectedInvoice.refunds.map((rf) => (
                     <div
                       key={rf.id}
-                      className="border border-[#ECD1C9] bg-[#FBF0ED] rounded-[4px] p-3 text-xs flex justify-between"
+                      className="border border-[#DFD2CE] bg-[#FAF9F7] rounded-[6px] p-3.5 text-[13px] flex justify-between"
                     >
                       <div>
-                        <div className="font-mono font-semibold text-[#B5503A]">
+                        <div className="font-mono font-semibold text-[#171717]">
                           {rf.refund_number}
                         </div>
-                        <div className="text-[#9E3F2B]">
+                        <div className="text-[#57544F]">
                           {rf.reason} · {formatDateTimeIST(rf.refunded_at)}
                         </div>
                       </div>
-                      <span className="font-semibold tabular-nums text-[#B5503A]">
+                      <span className="font-semibold tabular-nums text-[#9E3F2B]">
                         -{formatINR(rf.amount)}
                       </span>
                     </div>
@@ -1049,14 +1051,14 @@ export function FinancePage() {
       >
         <form onSubmit={handleCreateInvoice} className="space-y-3">
           {modalError && <ErrorAlert message={modalError} />}
-          <div className="flex gap-2 border-b border-[#EAE8E4] pb-2">
+          <div className="flex gap-2 border-b border-[#EAE8E4] pb-2.5">
             <button
               type="button"
               onClick={() => setCreateMode("enrollment")}
-              className={`px-3 py-1 text-xs font-medium rounded-[4px] ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "enrollment"
-                  ? "bg-[#F5EBE7] text-[#B5503A]"
-                  : "text-[#8A8884]"
+                  ? "bg-[#1C1C1B] text-white"
+                  : "text-[#6E6C68] hover:text-[#171717]"
               }`}
             >
               From Enrolment
@@ -1064,10 +1066,10 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => setCreateMode("manual")}
-              className={`px-3 py-1 text-xs font-medium rounded-[4px] ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "manual"
-                  ? "bg-[#F5EBE7] text-[#B5503A]"
-                  : "text-[#8A8884]"
+                  ? "bg-[#1C1C1B] text-white"
+                  : "text-[#6E6C68] hover:text-[#171717]"
               }`}
             >
               Manual Line Item

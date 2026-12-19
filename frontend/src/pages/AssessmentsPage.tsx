@@ -351,7 +351,7 @@ export function AssessmentsPage() {
                   setLatestResult(null);
                   setSelectedStudentId(Number(e.target.value));
                 }}
-                className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+                className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -433,10 +433,10 @@ export function AssessmentsPage() {
 
           {!activeAttempt && (
             <div className="mt-5 border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
-              <h2 className="text-sm font-semibold text-[#171717]">
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Start New Practice Assessment
               </h2>
-              <p className="text-xs text-[#8A8884] mt-0.5 mb-4">
+              <p className="text-[13px] text-[#73706B] mt-1 mb-4">
                 Pass threshold is 70%. Answers and explanations remain hidden until you submit.
               </p>
               <div className="flex flex-wrap items-end gap-3">
@@ -482,14 +482,14 @@ export function AssessmentsPage() {
           {activeAttempt && (
             <form
               onSubmit={handleSubmitAttempt}
-              className="mt-5 border border-[#ECD1C9] rounded-[6px] p-5 bg-white space-y-5"
+              className="mt-5 border border-[#E2DFDA] rounded-[6px] p-5 bg-white space-y-5"
             >
               <div className="flex items-center justify-between border-b border-[#EAE8E4] pb-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#171717]">
+                  <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                     Active Attempt #{activeAttempt.attempt_id}
                   </h2>
-                  <p className="text-xs text-[#8A8884]">
+                  <p className="text-[12.5px] text-[#73706B] mt-0.5">
                     {activeAttempt.total_questions} randomized questions · Pass mark{" "}
                     {activeAttempt.pass_percentage}%
                   </p>
@@ -521,10 +521,10 @@ export function AssessmentsPage() {
                       {q.options.map((opt) => (
                         <label
                           key={opt.key}
-                          className={`flex items-center gap-2.5 p-2 rounded-[4px] border cursor-pointer text-sm ${
+                          className={`flex items-center gap-2.5 p-2.5 rounded-[6px] border cursor-pointer text-sm transition-all duration-150 active:scale-[0.995] ${
                             selectedAnswers[q.id] === opt.key
-                              ? "border-[#ECD1C9] bg-[#F5EBE7] text-[#171717]"
-                              : "border-[#EAE8E4] bg-white text-[#57544F] hover:bg-[#F5F3EF]"
+                              ? "border-[#1C1C1B] bg-[#FAF9F7] text-[#171717] font-medium shadow-2xs"
+                              : "border-[#EAE8E4] bg-white text-[#57544F] hover:bg-[#FAF9F7] hover:border-[#C5C0B8]"
                           }`}
                         >
                           <input
@@ -587,10 +587,10 @@ export function AssessmentsPage() {
                 {latestResult.breakdown.map((b, i) => (
                   <div
                     key={b.question_id}
-                    className={`border rounded-[6px] p-3 text-sm ${
+                    className={`border rounded-[6px] p-3.5 text-sm ${
                       b.is_correct
-                        ? "border-[#D4E6DA] bg-[#EEF5F0]"
-                        : "border-[#ECD1C9] bg-[#FBF0ED]"
+                        ? "border-[#E4E1DB] bg-[#FAF9F7]"
+                        : "border-[#DFD2CE] bg-white"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -598,9 +598,9 @@ export function AssessmentsPage() {
                         {i + 1}. {b.prompt}
                       </div>
                       {b.is_correct ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#2F6B45] shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-[#44423E] shrink-0" />
                       ) : (
-                        <XCircle className="w-4 h-4 text-[#B5503A] shrink-0" />
+                        <XCircle className="w-4 h-4 text-[#9E3F2B] shrink-0" />
                       )}
                     </div>
                     <div className="text-xs mt-1.5 text-[#57544F] flex flex-wrap gap-4">
@@ -624,7 +624,7 @@ export function AssessmentsPage() {
           )}
 
           <div className="mt-6">
-            <h2 className="text-sm font-semibold text-[#171717] mb-3">
+            <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3">
               Past Test Attempts
             </h2>
             <DataTable

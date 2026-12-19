@@ -256,7 +256,7 @@ export function ProgressPage() {
 
           <div className="mt-6 space-y-6">
             <div>
-              <h2 className="text-sm font-semibold text-[#171717] mb-3">
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3">
                 Skill Matrix Across Instructors
               </h2>
               <DataTable
@@ -271,7 +271,7 @@ export function ProgressPage() {
 
             {!isParent && reviews.length > 0 && (
               <div>
-                <h2 className="text-sm font-semibold text-[#171717] mb-3">
+                <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3">
                   Course Completion Reviews
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -323,7 +323,7 @@ export function ProgressPage() {
             )}
 
             <div>
-              <h2 className="text-sm font-semibold text-[#171717] mb-3">
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3">
                 Chronological Lesson Feedback History
               </h2>
               {report.evaluations.length === 0 ? (
@@ -351,18 +351,18 @@ export function ProgressPage() {
                       <p className="text-sm text-[#171717] mt-2">
                         {ev.summary_notes}
                       </p>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 text-[13px]">
                         {ev.weak_areas && (
-                          <div className="bg-[#FDF6EA] border border-[#EFE0C4] rounded-[4px] p-2">
-                            <span className="font-semibold text-[#94611F] block">
+                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
+                            <span className="font-semibold text-[#171717] block">
                               Weak Areas
                             </span>
-                            <span className="text-[#94611F]">{ev.weak_areas}</span>
+                            <span className="text-[#57544F]">{ev.weak_areas}</span>
                           </div>
                         )}
                         {ev.improvement_areas && (
-                          <div className="bg-[#FAF9F7] border border-[#EAE8E4] rounded-[4px] p-2">
-                            <span className="font-semibold text-[#57544F] block">
+                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
+                            <span className="font-semibold text-[#171717] block">
                               Improvement Notes
                             </span>
                             <span className="text-[#57544F]">
@@ -371,11 +371,11 @@ export function ProgressPage() {
                           </div>
                         )}
                         {ev.recommended_next_practice && (
-                          <div className="bg-[#F5EBE7] border border-[#ECD1C9] rounded-[4px] p-2">
-                            <span className="font-semibold text-[#B5503A] block">
+                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
+                            <span className="font-semibold text-[#171717] block">
                               Next Practice Recommendation
                             </span>
-                            <span className="text-[#9E4731]">
+                            <span className="text-[#57544F]">
                               {ev.recommended_next_practice}
                             </span>
                           </div>
@@ -386,9 +386,9 @@ export function ProgressPage() {
                           {ev.skills.map((sk) => (
                             <span
                               key={sk.id}
-                              className={`text-xs px-2 py-1 rounded-[4px] border ${
+                              className={`text-xs px-2.5 py-1 rounded-[5px] border ${
                                 sk.weak_area_flagged
-                                  ? "bg-[#FBF0ED] border-[#ECD1C9] text-[#B5503A]"
+                                  ? "bg-white border-[#DFD2CE] text-[#9E3F2B]"
                                   : "bg-[#FAF9F7] border-[#EAE8E4] text-[#57544F]"
                               }`}
                             >

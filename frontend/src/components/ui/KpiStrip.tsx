@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 
 export interface KpiItem {
   label: string;
   value: string | number;
   icon?: React.ReactNode;
   hint?: string;
+  onClick?: () => void;
 }
 
 export function KpiStrip({
@@ -16,56 +18,110 @@ export function KpiStrip({
   sparkline?: number[];
   sparklineLabel?: string;
 }) {
+  const [hoveredBar, setHoveredBar] = useState<number | null>(null);
   const maxVal = sparkline && sparkline.length > 0 ? Math.max(...sparkline, 1) : 1;
 
+  const colsCls =
+    items.length <= 2
+      ? "sm:grid-cols-2"
+      : items.length === 3
+      ? "sm:grid-cols-3"
+      : items.length === 5
+      ? "sm:grid-cols-2 lg:grid-cols-5"
+      : "sm:grid-cols-2 lg:grid-cols-4";
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-6 py-4 mb-6 border-y border-[#EAE8E4]">
-      <div className="flex flex-wrap items-center divide-x divide-[#EAE8E4]">
-        {items.map((item, idx) => (
-          <div
-            key={item.label}
-            className={`${idx === 0 ? "pr-7" : "px-7"} py-1`}
-          >
-            <div className="text-xs text-[#6E6C68] mb-1.5 flex items-center gap-1.5">
-              <span>{item.label}</span>
-            </div>
-            <div className="flex items-baseline gap-2">
-              {item.icon && (
-                <span className="text-[#8A8884] self-center">{item.icon}</span>
-              )}
-              <span className="text-[26px] font-medium tracking-[-0.02em] leading-none text-[#171717] tabular-nums">
-                {item.value}
-              </span>
-            </div>
-            {item.hint && (
-              <div className="text-[11px] text-[#8A8884] mt-1.5">
-                {item.hint}
+    <div className="py-5 mb-6 border-y border-[#EAE8E4] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div
+        className={`flex-1 min-w-0 grid grid-cols-1 ${colsCls} gap-y-5 items-stretch`}
+      >
+        {items.map((item, idx) => {
+          const borderCls =
+            idx === 0
+              ? "lg:pr-6"
+              : "lg:border-l lg:border-[#EAE8E4] lg:pl-6 lg:pr-6";
+          const inner = (
+            <>
+              <div className="w-full flex items-center justify-between gap-2 text-[12px] font-medium tracking-[0.02em] text-[#73706B] mb-2 leading-snug">
+                <span>{item.label}</span>
+                {item.onClick && (
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:text-[#171717] transition-all shrink-0" />
+                )}
               </div>
-            )}
-          </div>
-        ))}
+              <div className="flex items-center gap-2 min-h-[34px]">
+                {item.icon && (
+                  <span className="text-[#8A8884] group-hover:text-[#B5503A] transition-colors shrink-0">
+                    {item.icon}
+                  </span>
+                )}
+                <span className="text-[30px] font-semibold tracking-[-0.03em] leading-none text-[#171717] tabular-nums">
+                  {item.value}
+                </span>
+              </div>
+              {item.hint && (
+                <div className="text-[12.5px] text-[#8A8884] mt-2.5 leading-snug tabular-nums">
+                  {item.hint}
+                </div>
+              )}
+            </>
+          );
+
+          if (item.onClick) {
+            return (
+              <div key={item.label} className={borderCls}>
+                <button
+                  type="button"
+                  onClick={item.onClick}
+                  className="group w-full text-left flex flex-col justify-start items-start px-2 py-1 -mx-2 -my-1 rounded-[6px] hover:bg-[#F5F3EF]/80 active:scale-[0.99] transition-all duration-150 cursor-pointer"
+                >
+                  {inner}
+                </button>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={item.label}
+              className={`flex flex-col justify-start items-start py-0.5 ${borderCls}`}
+            >
+              {inner}
+            </div>
+          );
+        })}
       </div>
 
       {sparkline && sparkline.length > 0 && (
-        <div className="hidden lg:flex flex-col items-end pr-1">
-          <div className="flex items-end gap-1 h-9">
+        <div
+          onMouseLeave={() => setHoveredBar(null)}
+          className="hidden lg:flex flex-col items-end pr-1 shrink-0"
+        >
+          <div className="flex items-end gap-1 h-10">
             {sparkline.map((v, i) => {
               const pct = Math.max(12, Math.round((v / maxVal) * 100));
+              const active = hoveredBar === i;
               return (
                 <div
                   key={i}
+                  onMouseEnter={() => setHoveredBar(i)}
                   style={{ height: `${pct}%` }}
-                  className={`w-2 rounded-t-[2px] ${
-                    v === maxVal ? "bg-[#B5503A]" : "bg-[#E6E3DC]"
+                  className={`w-2 rounded-t-[2px] transition-all duration-150 ${
+                    active
+                      ? "bg-[#171717]"
+                      : v === maxVal
+                      ? "bg-[#B5503A]"
+                      : "bg-[#E6E3DC]"
                   }`}
                   title={String(v)}
                 />
               );
             })}
           </div>
-          {sparklineLabel && (
-            <span className="text-[11px] text-[#8A8884] mt-1">
-              {sparklineLabel}
+          {(sparklineLabel || hoveredBar !== null) && (
+            <span className="text-[12px] text-[#8A8884] mt-1.5 tabular-nums">
+              {hoveredBar !== null
+                ? `${sparkline[hoveredBar]} recorded`
+                : sparklineLabel}
             </span>
           )}
         </div>

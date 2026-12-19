@@ -156,7 +156,7 @@ export function InstructorsPage() {
                   <div className="font-medium text-[#171717]">
                     {i.full_name}
                   </div>
-                  <div className="text-[11px] text-[#8A8884]">
+                  <div className="text-[12.5px] text-[#73706B]">
                     {i.employee_code} • {i.phone || "—"}
                   </div>
                 </div>
@@ -180,7 +180,7 @@ export function InstructorsPage() {
             render: (i) => (
               <div>
                 <div>{i.experience_years} yrs</div>
-                <div className="text-[11px] text-[#8A8884]">
+                <div className="text-[12.5px] text-[#73706B]">
                   {formatDateIST(i.joining_date)}
                 </div>
               </div>

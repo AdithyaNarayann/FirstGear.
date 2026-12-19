@@ -29,11 +29,45 @@ import type {
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
+  formatDateIST,
   formatDateTimeIST,
   formatTimeIST,
   humanizeEnum,
   todayLocalISO,
 } from "../utils/format";
+
+const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function formatDayRanges(days: number[]): string {
+  const sorted = Array.from(new Set(days)).sort((a, b) => a - b);
+  if (sorted.length === 0) return "—";
+  const parts: string[] = [];
+  let start = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === end + 1) {
+      end = sorted[i];
+    } else {
+      parts.push(
+        start === end
+          ? DAY_SHORT[start]
+          : end === start + 1
+          ? `${DAY_SHORT[start]}, ${DAY_SHORT[end]}`
+          : `${DAY_SHORT[start]} – ${DAY_SHORT[end]}`
+      );
+      start = sorted[i];
+      end = sorted[i];
+    }
+  }
+  parts.push(
+    start === end
+      ? DAY_SHORT[start]
+      : end === start + 1
+      ? `${DAY_SHORT[start]}, ${DAY_SHORT[end]}`
+      : `${DAY_SHORT[start]} – ${DAY_SHORT[end]}`
+  );
+  return parts.join(", ");
+}
 import { PageHeader } from "../components/ui/PageHeader";
 import { Tabs } from "../components/ui/Tabs";
 import { DataTable } from "../components/ui/DataTable";
@@ -128,7 +162,7 @@ export function SchedulingPage() {
       const res = await schedulingApi.listBookings({
         booking_status: statusFilter || undefined,
         page,
-        page_size: 50,
+        page_size: viewMode === "table" ? 15 : 50,
       });
       setBookings(res.items);
       setTotal(res.total);
@@ -170,9 +204,12 @@ export function SchedulingPage() {
   };
 
   useEffect(() => {
-    loadBookings();
     loadRefs();
-  }, [page, statusFilter]);
+  }, []);
+
+  useEffect(() => {
+    loadBookings();
+  }, [page, statusFilter, viewMode]);
 
   useEffect(() => {
     if (!selectedEnrId) {
@@ -438,6 +475,68 @@ export function SchedulingPage() {
     }
   };
 
+  // Condense identical weekly shifts into readable day-span rows
+  const shiftSummaryRows = useMemo(() => {
+    type SummaryRow = {
+      key: string;
+      instructor_id: number;
+      shift_type: Shift["shift_type"];
+      day_label: string;
+      hours: string;
+    };
+    const weeklyMap = new Map<
+      string,
+      {
+        instructor_id: number;
+        shift_type: Shift["shift_type"];
+        start_time: string;
+        end_time: string;
+        days: number[];
+      }
+    >();
+    const datedRows: SummaryRow[] = [];
+
+    for (const s of shifts) {
+      const start = s.start_time.slice(0, 5);
+      const end = s.end_time.slice(0, 5);
+      if (s.shift_date) {
+        datedRows.push({
+          key: `date-${s.id}`,
+          instructor_id: s.instructor_id,
+          shift_type: s.shift_type,
+          day_label: formatDateIST(s.shift_date),
+          hours: `${start} – ${end}`,
+        });
+      } else {
+        const k = `${s.instructor_id}|${s.shift_type}|${start}|${end}`;
+        const existing = weeklyMap.get(k);
+        if (existing) {
+          if (s.day_of_week !== null) existing.days.push(s.day_of_week);
+        } else {
+          weeklyMap.set(k, {
+            instructor_id: s.instructor_id,
+            shift_type: s.shift_type,
+            start_time: start,
+            end_time: end,
+            days: s.day_of_week !== null ? [s.day_of_week] : [],
+          });
+        }
+      }
+    }
+
+    const recurringRows: SummaryRow[] = Array.from(weeklyMap.entries()).map(
+      ([key, v]) => ({
+        key: `wk-${key}`,
+        instructor_id: v.instructor_id,
+        shift_type: v.shift_type,
+        day_label: formatDayRanges(v.days),
+        hours: `${v.start_time} – ${v.end_time}`,
+      })
+    );
+
+    return [...recurringRows, ...datedRows];
+  }, [shifts]);
+
   // Group bookings for selected day calendar (06:00 - 20:00 IST)
   const dayBookings = useMemo(() => {
     return bookings
@@ -490,7 +589,7 @@ export function SchedulingPage() {
                 {
                   id: "shifts",
                   label: "Shifts & Leave",
-                  count: shifts.length + leaves.length,
+                  count: shiftSummaryRows.length + leaves.length,
                 },
               ]
             : []),
@@ -505,22 +604,28 @@ export function SchedulingPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setViewMode("calendar")}
+                onClick={() => {
+                  setViewMode("calendar");
+                  setPage(1);
+                }}
                 className={
                   viewMode === "calendar"
-                    ? "h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#ECD1C9] bg-[#F5EBE7] text-[#9E4731] px-3 text-xs font-medium cursor-pointer"
+                    ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#1C1C1B] bg-[#1C1C1B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
                     : btnSecondary
                 }
               >
-                <CalendarIcon className="w-3.5 h-3.5" />
+                <CalendarIcon className="w-4 h-4" />
                 Day Calendar
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode("table")}
+                onClick={() => {
+                  setViewMode("table");
+                  setPage(1);
+                }}
                 className={
                   viewMode === "table"
-                    ? "h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#ECD1C9] bg-[#F5EBE7] text-[#9E4731] px-3 text-xs font-medium cursor-pointer"
+                    ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#1C1C1B] bg-[#1C1C1B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
                     : btnSecondary
                 }
               >
@@ -534,7 +639,7 @@ export function SchedulingPage() {
                   type="date"
                   value={calendarDate}
                   onChange={(e) => setCalendarDate(e.target.value)}
-                  className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs text-[#171717]"
+                  className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] text-[#171717]"
                 />
               )}
               <select
@@ -543,7 +648,7 @@ export function SchedulingPage() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs font-medium text-[#171717]"
+                className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
               >
                 <option value="">All Statuses</option>
                 <option value="scheduled">Scheduled</option>
@@ -568,39 +673,39 @@ export function SchedulingPage() {
                   No lessons scheduled on {calendarDate}. Switch date or inspect All Bookings Table.
                 </div>
               ) : (
-                <div className="divide-y divide-[#F0EDE8]">
+                <div className="divide-y divide-[#F0EDE8] max-h-[460px] overflow-y-auto">
                   {dayBookings.map((b) => (
                     <div
                       key={b.id}
                       onClick={() => openBookingDrawer(b)}
-                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#F5F3EF] cursor-pointer"
+                      className="group px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAF9F7] hover:shadow-[inset_3px_0_0_#B5503A] active:bg-[#F3F1ED] transition-all duration-150 cursor-pointer"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="w-32 text-xs font-semibold text-[#171717] tabular-nums">
+                        <div className="w-36 text-[13px] font-semibold text-[#171717] tabular-nums">
                           {formatTimeIST(b.start_time)} –{" "}
                           {formatTimeIST(b.end_time)}
                         </div>
                         <div>
-                          <div className="text-sm font-medium text-[#171717] flex items-center gap-2">
+                          <div className="text-[14.5px] font-medium text-[#171717] flex items-center gap-2">
                             <span>
                               {b.student_name || b.lead_name || "Learner"}
                             </span>
                             {b.needs_reassignment && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[#B5503A] bg-[#FBF0ED] px-1.5 py-0.5 rounded">
+                              <span className="inline-flex items-center gap-1 text-[12px] text-[#9E3F2B] border border-[#DFD2CE] bg-white px-2 py-0.5 rounded-[4px]">
                                 <AlertTriangle className="w-3 h-3" />
                                 Needs Reassignment
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-[#8A8884]">
+                          <div className="text-[12.5px] text-[#73706B]">
                             {humanizeEnum(b.session_type)} •{" "}
                             {b.instructor_name || "Unassigned"} •{" "}
                             {b.vehicle_label || "No vehicle"}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-[#8A8884]">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-[12px] font-mono text-[#73706B]">
                           {b.booking_number}
                         </span>
                         <StatusBadge status={b.status} />
@@ -616,7 +721,7 @@ export function SchedulingPage() {
               keyField={(b) => b.id}
               loading={loading}
               page={page}
-              pageSize={50}
+              pageSize={15}
               total={total}
               onPageChange={setPage}
               onRowClick={openBookingDrawer}
@@ -646,7 +751,7 @@ export function SchedulingPage() {
                   render: (b) => (
                     <div>
                       <div>{b.instructor_name || "—"}</div>
-                      <div className="text-[11px] text-[#8A8884]">
+                      <div className="text-[12.5px] text-[#73706B]">
                         {b.vehicle_label || "—"}
                       </div>
                     </div>
@@ -675,7 +780,7 @@ export function SchedulingPage() {
               onSubmit={handleLeaveSubmit}
               className="rounded-lg border border-[#EAE8E4] p-4 space-y-3"
             >
-              <h3 className="text-sm font-semibold text-[#171717]">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 {isInstructor ? "Request Leave" : "Record Instructor Leave"}
               </h3>
               {!isInstructor && (
@@ -747,7 +852,7 @@ export function SchedulingPage() {
             </form>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#171717] mb-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                 Leave Records
               </h3>
               <DataTable
@@ -803,12 +908,13 @@ export function SchedulingPage() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-[#171717] mb-2">
+            <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
               Configured Instructor Shifts (06:00 – 20:00 IST)
             </h3>
             <DataTable
-              rows={shifts.slice(0, 25)}
-              keyField={(s) => s.id}
+              rows={shiftSummaryRows}
+              keyField={(s) => s.key}
+              emptyTitle="No instructor shifts configured"
               columns={[
                 {
                   key: "inst",
@@ -825,16 +931,14 @@ export function SchedulingPage() {
                 {
                   key: "day",
                   header: "Day / Date",
-                  render: (s) =>
-                    s.shift_date ||
-                    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][
-                      s.day_of_week ?? 0
-                    ],
+                  render: (s) => s.day_label,
                 },
                 {
                   key: "hours",
                   header: "Hours",
-                  render: (s) => `${s.start_time.slice(0, 5)} – ${s.end_time.slice(0, 5)}`,
+                  render: (s) => (
+                    <span className="tabular-nums">{s.hours}</span>
+                  ),
                 },
               ]}
             />
@@ -852,8 +956,8 @@ export function SchedulingPage() {
       >
         <ErrorAlert message={bookingErr} />
         {altSlots.length > 0 && (
-          <div className="rounded-md border border-[#ECD1C9] bg-[#F5EBE7] p-3 mb-3">
-            <div className="text-xs font-semibold text-[#B5503A] mb-1.5">
+          <div className="rounded-[6px] border border-[#E2DFDA] bg-[#FAF9F7] p-3 mb-3">
+            <div className="text-xs font-semibold text-[#171717] mb-1.5">
               Suggested Alternative Available Slots on {slotDate}:
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -865,7 +969,7 @@ export function SchedulingPage() {
                     setSelectedStartISO(slot.start_time);
                     setBookingErr(null);
                   }}
-                  className="px-2.5 py-1 rounded border border-[#D8CFE0] bg-white text-xs text-[#171717] hover:bg-[#F5EBE7] cursor-pointer"
+                  className="px-2.5 py-1 rounded-[5px] border border-[#E2DFDA] bg-white text-xs text-[#171717] hover:bg-[#F3F1ED] cursor-pointer"
                 >
                   {formatTimeIST(slot.start_time)}
                 </button>
@@ -959,9 +1063,9 @@ export function SchedulingPage() {
                       key={slot.start_time}
                       type="button"
                       onClick={() => setSelectedStartISO(slot.start_time)}
-                      className={`px-2.5 py-1 rounded text-xs border cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-[5px] text-xs font-medium border cursor-pointer ${
                         active
-                          ? "bg-[#F5EBE7] text-[#9E4731] border-[#ECD1C9]"
+                          ? "bg-[#1C1C1B] text-white border-[#1C1C1B]"
                           : "bg-white text-[#57544F] border-[#EAE8E4] hover:bg-[#F5F3EF]"
                       }`}
                     >
@@ -1076,8 +1180,8 @@ export function SchedulingPage() {
           <div className="space-y-5">
             <ErrorAlert message={drawerErr} />
             {drawerAltSlots.length > 0 && (
-              <div className="rounded border border-[#ECD1C9] bg-[#F5EBE7] p-2.5 text-xs">
-                <div className="font-medium text-[#B5503A] mb-1">
+              <div className="rounded-[6px] border border-[#E2DFDA] bg-[#FAF9F7] p-3 text-xs">
+                <div className="font-medium text-[#171717] mb-1.5">
                   Available slots on {reschedDate}:
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1179,11 +1283,11 @@ export function SchedulingPage() {
                 )}
 
                 {canBook && (
-                  <div className="border border-[#ECD1C9] rounded-md p-3.5 space-y-2">
-                    <div className="text-xs font-semibold text-[#B5503A]">
+                  <div className="border border-[#DFD2CE] rounded-[6px] p-4 space-y-2.5 bg-[#FAF9F7]">
+                    <div className="text-[13px] font-semibold text-[#9E3F2B]">
                       Cancel Lesson (3-Hour Cutoff Policy)
                     </div>
-                    <p className="text-[11px] text-[#8A8884]">
+                    <p className="text-xs text-[#6E6C68]">
                       Cancelling less than 3 hours before start time consumes 1 lesson credit. Cancelling ≥ 3 hours prior preserves credit.
                     </p>
                     <input

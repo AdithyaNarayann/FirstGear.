@@ -340,7 +340,7 @@ export function FleetPage() {
                   <div className="font-medium text-[#171717]">
                     {v.registration_number}
                   </div>
-                  <div className="text-[11px] text-[#8A8884]">
+                  <div className="text-[12.5px] text-[#73706B]">
                     {v.brand} {v.model}
                   </div>
                 </div>
@@ -352,7 +352,7 @@ export function FleetPage() {
               render: (v) => (
                 <div>
                   <div>{humanizeEnum(v.vehicle_type)}</div>
-                  <div className="text-[11px] text-[#8A8884]">
+                  <div className="text-[12.5px] text-[#73706B]">
                     {humanizeEnum(v.transmission_type)} •{" "}
                     {humanizeEnum(v.fuel_type)}
                     {v.is_dual_control ? " • Dual Control" : ""}
@@ -403,7 +403,7 @@ export function FleetPage() {
                   <div className="font-medium text-[#171717]">
                     {f.violation_type}
                   </div>
-                  <div className="text-[11px] text-[#8A8884]">
+                  <div className="text-[12.5px] text-[#73706B]">
                     {f.challan_number || `Fine #${f.id}`} •{" "}
                     {formatDateTimeIST(f.violation_at)}
                   </div>
@@ -614,9 +614,9 @@ export function FleetPage() {
             {/* Breakdown Form */}
             <form
               onSubmit={handleBreakdown}
-              className="border border-[#ECD1C9] bg-[#FBF0ED] rounded-md p-3.5 space-y-2.5"
+              className="border border-[#DFD2CE] bg-[#FAF9F7] rounded-[6px] p-4 space-y-2.5"
             >
-              <div className="text-xs font-semibold text-[#B5503A]">
+              <div className="text-[13px] font-semibold text-[#9E3F2B]">
                 Report Breakdown (Marks Unavailable & Auto-Reassigns Lessons)
               </div>
               <input

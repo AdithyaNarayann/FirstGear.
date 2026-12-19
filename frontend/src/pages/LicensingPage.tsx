@@ -498,7 +498,7 @@ export function LicensingPage() {
             {/* LL Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold text-[#171717]">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   1. Learner's Licence (LL)
                 </h3>
                 {isStaff && !selectedCase.ll_number && (
@@ -554,7 +554,7 @@ export function LicensingPage() {
             {/* RTO Tests Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-[#171717]">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   2. RTO Driving Tests
                 </h3>
                 {isStaff && selectedCase.ll_number && !selectedCase.dl_number && (
@@ -642,7 +642,7 @@ export function LicensingPage() {
             {/* Final DL Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold text-[#171717]">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   3. Final Driving Licence (DL)
                 </h3>
                 {isStaff &&

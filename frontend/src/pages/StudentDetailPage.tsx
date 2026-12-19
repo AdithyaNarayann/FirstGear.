@@ -387,8 +387,8 @@ export function StudentDetailPage() {
 
           {tab === "overview" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-lg border border-[#EAE8E4] p-4 space-y-2.5 text-xs">
-                <h3 className="text-sm font-semibold text-[#171717]">
+              <div className="rounded-lg border border-[#EAE8E4] p-5 space-y-3 text-[13.5px] bg-white">
+                <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                   Learner Details & Eligibility
                 </h3>
                 <div className="grid grid-cols-2 gap-y-2">
@@ -420,8 +420,8 @@ export function StudentDetailPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#EAE8E4] p-4 space-y-2.5 text-xs">
-                <h3 className="text-sm font-semibold text-[#171717]">
+              <div className="rounded-lg border border-[#EAE8E4] p-5 space-y-3 text-[13.5px] bg-white">
+                <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                   Enquiry & Licence Traceability
                 </h3>
                 {history.source_enquiry ? (
@@ -522,7 +522,7 @@ export function StudentDetailPage() {
           {tab === "progress" && (
             <div className="space-y-5">
               {progress && progress.flagged_weak_skills.length > 0 && (
-                <div className="rounded-md border border-[#EFE0C4] bg-[#FDF6EA] p-3 text-xs text-[#94611F]">
+                <div className="rounded-[6px] border border-[#E2DFDA] bg-[#FAF9F7] p-3.5 text-[13px] text-[#44423E]">
                   <strong>Weak Areas Flagged:</strong>{" "}
                   {progress.flagged_weak_skills.join(", ")}
                 </div>
@@ -575,7 +575,7 @@ export function StudentDetailPage() {
                       <div className="font-medium text-[#171717]">
                         {g.full_name}{" "}
                         {g.is_primary && (
-                          <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-[#F5EBE7] text-[#B5503A]">
+                          <span className="ml-1.5 text-[11px] px-2 py-0.5 rounded-[4px] border border-[#E2DFDA] bg-white text-[#171717]">
                             Primary
                           </span>
                         )}
@@ -629,7 +629,7 @@ export function StudentDetailPage() {
           {tab === "documents" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div>
-                <h3 className="text-sm font-semibold text-[#171717] mb-2">
+                <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                   Documents
                 </h3>
                 <DataTable
@@ -671,7 +671,7 @@ export function StudentDetailPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-[#171717] mb-2">
+                <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
                   Invoices
                 </h3>
                 <DataTable

@@ -305,7 +305,7 @@ export function CoursesPage() {
                   <div className="font-medium text-[#171717]">
                     {e.course_name_snapshot}
                   </div>
-                  <div className="text-[11px] text-[#8A8884]">
+                  <div className="text-[12.5px] text-[#73706B]">
                     Qty {e.quantity} • Unit {formatINR(e.unit_price_snapshot)}
                   </div>
                 </div>
@@ -339,39 +339,39 @@ export function CoursesPage() {
           {courses.map((course) => (
             <div
               key={course.id}
-              className="rounded-lg border border-[#EAE8E4] p-5 bg-white flex flex-col justify-between"
+              className="group rounded-lg border border-[#EAE8E4] p-5 bg-white hover:border-[#C5C0B8] hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-mono text-[#8A8884]">
+                    <div className="text-[11.5px] font-mono tracking-[0.04em] uppercase text-[#8A8884]">
                       {course.code}
                     </div>
-                    <h3 className="text-base font-semibold text-[#171717] mt-0.5 flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-[#B5503A]" />
+                    <h3 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717] mt-1 flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#B5503A] group-hover:scale-110 transition-transform duration-200" />
                       {course.name}
                     </h3>
                   </div>
                   <div className="text-right">
-                    <div className="text-lg font-semibold text-[#171717] tabular-nums">
+                    <div className="text-[22px] font-semibold tracking-[-0.025em] leading-tight text-[#171717] tabular-nums">
                       {formatINR(course.price)}
                     </div>
-                    <div className="text-[11px] text-[#8A8884]">
+                    <div className="text-[12px] text-[#8A8884] mt-0.5">
                       {humanizeEnum(course.pricing_model)}
                     </div>
                   </div>
                 </div>
                 {course.description && (
-                  <p className="text-xs text-[#8A8884] mt-2">
+                  <p className="text-[13px] text-[#6E6C68] mt-2.5 leading-relaxed">
                     {course.description}
                   </p>
                 )}
 
-                <div className="mt-4 border-t border-[#F0EDE8] pt-3 space-y-1.5">
+                <div className="mt-4 border-t border-[#F0EDE8] pt-3 space-y-2">
                   {course.components.map((comp) => (
                     <div
                       key={comp.id}
-                      className="flex items-center justify-between text-xs text-[#57544F]"
+                      className="flex items-center justify-between text-[13px] text-[#57544F]"
                     >
                       <span>{comp.label}</span>
                       <span className="text-[#8A8884] tabular-nums">
@@ -563,7 +563,7 @@ export function CoursesPage() {
 
             {/* Credit Balances */}
             <div>
-              <h4 className="text-xs font-semibold text-[#171717] mb-2">
+              <h4 className="text-[13.5px] font-semibold tracking-[-0.01em] text-[#171717] mb-2">
                 Included Service Credits
               </h4>
               <DataTable
@@ -578,7 +578,7 @@ export function CoursesPage() {
                         <div className="font-medium text-[#171717]">
                           {c.label}
                         </div>
-                        <div className="text-[11px] text-[#8A8884]">
+                        <div className="text-[12px] text-[#73706B]">
                           {c.duration_minutes ? `${c.duration_minutes}m` : ""}
                         </div>
                       </div>
@@ -697,14 +697,14 @@ export function CoursesPage() {
 
             {/* Ledger Audit Trail */}
             <div>
-              <h4 className="text-xs font-semibold text-[#171717] mb-2">
+              <h4 className="text-[13.5px] font-semibold tracking-[-0.01em] text-[#171717] mb-2">
                 Credit Ledger History
               </h4>
               <div className="space-y-1.5">
                 {ledger.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between text-xs border border-[#F0EDE8] rounded px-3 py-2"
+                    className="flex items-center justify-between text-[13px] border border-[#F0EDE8] rounded px-3 py-2"
                   >
                     <div>
                       <span className="font-medium text-[#171717]">
@@ -713,7 +713,7 @@ export function CoursesPage() {
                       {item.notes && (
                         <span className="text-[#8A8884]"> — {item.notes}</span>
                       )}
-                      <div className="text-[11px] text-[#8A8884]">
+                      <div className="text-[12px] text-[#73706B]">
                         {formatDateTimeIST(item.created_at)}
                       </div>
                     </div>

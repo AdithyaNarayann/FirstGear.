@@ -344,11 +344,11 @@ export function SettingsPage() {
           <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
               <UserCheck className="w-4 h-4 text-[#B5503A]" />
-              <h2 className="text-sm font-semibold text-[#171717]">
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Authenticated Session Profile
               </h2>
             </div>
-            <dl className="space-y-2 text-sm">
+            <dl className="space-y-2 text-[14px]">
               <div className="flex justify-between py-1.5 border-b border-[#F0EDE8]">
                 <dt className="text-[#8A8884]">Full Name</dt>
                 <dd className="font-medium text-[#171717]">
@@ -375,7 +375,7 @@ export function SettingsPage() {
           <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
               <KeyRound className="w-4 h-4 text-[#B5503A]" />
-              <h2 className="text-sm font-semibold text-[#171717]">
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Change Password
               </h2>
             </div>
@@ -442,7 +442,7 @@ export function SettingsPage() {
                 setAuditsPage(1);
               }}
               placeholder="Filter entity type (e.g. invoice, payment, lesson_booking, user)..."
-              className="h-9 w-80 px-3 text-xs border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717] placeholder:text-[#9C9993]"
+              className="h-10 w-84 px-3.5 text-[13.5px] border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717] placeholder:text-[#9C9993]"
             />
           </div>
           <DataTable

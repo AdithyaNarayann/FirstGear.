@@ -29,20 +29,31 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#171717]/35 backdrop-blur-[1px] p-4">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#171717]/35 backdrop-blur-[1px] p-4 fg-animate-fade"
+    >
       <div
-        className={`w-full ${maxWidth} rounded-[10px] border border-[#E4E1DC] bg-white shadow-xl flex flex-col max-h-[90vh]`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`w-full ${maxWidth} rounded-[10px] border border-[#E4E1DC] bg-white shadow-xl flex flex-col max-h-[90vh] fg-animate-pop`}
       >
         <div className="flex items-start justify-between px-6 py-4 border-b border-[#EAE8E4]">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#171717]">{title}</h2>
+            <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#171717]">
+              {title}
+            </h2>
             {subtitle && (
-              <p className="text-xs text-[#8A8884] mt-0.5">{subtitle}</p>
+              <p className="text-[13px] text-[#73706B] mt-0.5">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close dialog"
             className="text-[#8A8884] hover:text-[#171717] p-1 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -87,15 +98,25 @@ export function Drawer({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#171717]/25 backdrop-blur-[1px]">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-[#171717]/25 backdrop-blur-[1px] fg-animate-fade"
+    >
       <div
-        className={`w-full ${widthClass} bg-white h-full border-l border-[#E4E1DC] shadow-2xl flex flex-col`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`w-full ${widthClass} bg-white h-full border-l border-[#E4E1DC] shadow-2xl flex flex-col fg-animate-drawer`}
       >
         <div className="flex items-start justify-between px-6 py-4 border-b border-[#EAE8E4]">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#171717]">{title}</h2>
+            <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#171717]">
+              {title}
+            </h2>
             {subtitle && (
-              <p className="text-xs text-[#8A8884] mt-0.5">{subtitle}</p>
+              <p className="text-[13px] text-[#73706B] mt-0.5">{subtitle}</p>
             )}
           </div>
           <button
