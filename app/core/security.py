@@ -17,15 +17,17 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-def create_access_token(user_id: int) -> str:
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-    )
+def create_access_token(user_id: int, role: str | None = None) -> str:
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
-    payload = {
+    payload: dict = {
         "sub": str(user_id),
+        "iat": now,
         "exp": expires_at,
     }
+    if role is not None:
+        payload["role"] = role
 
     return jwt.encode(
         payload,
