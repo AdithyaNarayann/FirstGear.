@@ -174,3 +174,24 @@ select:not([multiple]) {
     animation: none !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  body.fg-print-active > *:not(#fg-print-portal) {
+    display: none !important;
+  }
+  #fg-print-portal {
+    display: block !important;
+    position: static !important;
+    background: #ffffff !important;
+  }
+  .fg-no-print {
+    display: none !important;
+  }
+}

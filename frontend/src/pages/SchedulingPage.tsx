@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Calendar as CalendarIcon,
   CheckCircle2,
   Clock,
+  Edit3,
   Plus,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { ApiError } from "../api/client";
 import {
@@ -17,12 +20,15 @@ import {
 } from "../api/services";
 import type {
   AvailableSlot,
+  BookingContext,
+  Classroom,
   CreditBalance,
   DrivingSkill,
   Enrollment,
   Instructor,
   InstructorLeave,
   LessonBooking,
+  SchoolHoliday,
   Shift,
   Vehicle,
 } from "../types/api";
@@ -82,11 +88,56 @@ import {
   labelCls,
 } from "../components/ui/FormControls";
 
+function isClassroomComponent(comp?: CreditBalance): boolean {
+  return (
+    comp?.component_type === "road_signs_class" ||
+    comp?.component_type === "theory_access"
+  );
+}
+
+function getSlotQueryArgs(comp?: CreditBalance): {
+  duration_minutes: number;
+  vehicle_category: string;
+  session_type?: string;
+} {
+  if (!comp) {
+    return { duration_minutes: 45, vehicle_category: "dual_control_car" };
+  }
+  if (comp.component_type === "road_signs_class") {
+    return {
+      duration_minutes: comp.duration_minutes || 60,
+      vehicle_category: "other",
+      session_type: "road_signs_class",
+    };
+  }
+  if (comp.component_type === "theory_access") {
+    return {
+      duration_minutes: comp.duration_minutes || 60,
+      vehicle_category: "other",
+      session_type: "theory_class",
+    };
+  }
+  if (comp.component_type === "simulator_session") {
+    return {
+      duration_minutes: comp.duration_minutes || 30,
+      vehicle_category: "simulator",
+      session_type: "simulator_session",
+    };
+  }
+  return {
+    duration_minutes: comp.duration_minutes || 45,
+    vehicle_category: comp.vehicle_type || "dual_control_car",
+    session_type: "driving_lesson",
+  };
+}
+
 export function SchedulingPage() {
   const { user } = useAuth();
   const { notify } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const isStaff = user?.role === "admin" || user?.role === "receptionist";
+  const isAdmin = user?.role === "admin";
   const isInstructor = user?.role === "instructor";
   const canBook =
     user?.role === "admin" ||
@@ -94,12 +145,17 @@ export function SchedulingPage() {
     user?.role === "student";
 
   const [tab, setTab] = useState("bookings");
-  const [viewMode, setViewMode] = useState<"calendar" | "table">("calendar");
+  const [viewMode, setViewMode] = useState<"calendar" | "table">(
+    searchParams.get("needs_reassignment") === "true" ? "table" : "calendar"
+  );
   const [calendarDate, setCalendarDate] = useState(todayLocalISO());
   const [bookings, setBookings] = useState<LessonBooking[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
+  const [needsReassignOnly, setNeedsReassignOnly] = useState(
+    searchParams.get("needs_reassignment") === "true"
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -107,6 +163,8 @@ export function SchedulingPage() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [holidays, setHolidays] = useState<SchoolHoliday[]>([]);
   const [skills, setSkills] = useState<DrivingSkill[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [leaves, setLeaves] = useState<InstructorLeave[]>([]);
@@ -120,6 +178,7 @@ export function SchedulingPage() {
   const [genderPref, setGenderPref] = useState<string>("");
   const [prefInstId, setPrefInstId] = useState<string>("");
   const [prefVehId, setPrefVehId] = useState<string>("");
+  const [prefClassroomId, setPrefClassroomId] = useState<string>("");
   const [pickupReq, setPickupReq] = useState(false);
   const [pickupAddr, setPickupAddr] = useState("");
   const [availSlots, setAvailSlots] = useState<AvailableSlot[]>([]);
@@ -131,15 +190,24 @@ export function SchedulingPage() {
 
   // Booking Detail Drawer
   const [activeBooking, setActiveBooking] = useState<LessonBooking | null>(null);
+  const [bookingContext, setBookingContext] = useState<BookingContext | null>(null);
   const [bookingEvents, setBookingEvents] = useState<Record<string, unknown>[]>([]);
   const [reschedDate, setReschedDate] = useState(todayLocalISO());
   const [reschedTime, setReschedTime] = useState("09:00");
+  const [reassignInstId, setReassignInstId] = useState<string>("");
+  const [reassignVehId, setReassignVehId] = useState<string>("");
+  const [reassignRoomId, setReassignRoomId] = useState<string>("");
+  const [reassignKeepTime, setReassignKeepTime] = useState(true);
+  const [reassignNotes, setReassignNotes] = useState("Replacement resource assigned");
+  const [drawerPickupReq, setDrawerPickupReq] = useState(false);
+  const [drawerPickupAddr, setDrawerPickupAddr] = useState("");
   const [cancelReason, setCancelReason] = useState("Learner requested cancellation");
   const [drawerErr, setDrawerErr] = useState<string | null>(null);
   const [drawerAltSlots, setDrawerAltSlots] = useState<AvailableSlot[]>([]);
 
   // Complete Lesson Modal
   const [evalOpen, setEvalOpen] = useState(false);
+  const [evalErr, setEvalErr] = useState<string | null>(null);
   const [evalRating, setEvalRating] = useState(4);
   const [evalNotes, setEvalNotes] = useState("");
   const [evalWeak, setEvalWeak] = useState("");
@@ -148,12 +216,30 @@ export function SchedulingPage() {
     Record<number, { selected: boolean; rating: number; weak: boolean }>
   >({});
 
-  // Leave / Shift Forms
+  // Leave / Shift / Holiday / Classroom Forms
   const [leaveType, setLeaveType] = useState("sick");
   const [leaveStart, setLeaveStart] = useState(`${todayLocalISO()}T06:00`);
   const [leaveEnd, setLeaveEnd] = useState(`${todayLocalISO()}T20:00`);
   const [leaveReason, setLeaveReason] = useState("");
   const [leaveInstId, setLeaveInstId] = useState<number | "">("");
+
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<Shift | null>(null);
+  const [shiftInstId, setShiftInstId] = useState<number | "">("");
+  const [shiftType, setShiftType] = useState<"morning" | "evening" | "custom">("morning");
+  const [shiftDayOfWeek, setShiftDayOfWeek] = useState<string>("0");
+  const [shiftDate, setShiftDate] = useState<string>("");
+  const [shiftStart, setShiftStart] = useState("06:00");
+  const [shiftEnd, setShiftEnd] = useState("13:00");
+  const [shiftErr, setShiftErr] = useState<string | null>(null);
+
+  const [holidayDate, setHolidayDate] = useState("");
+  const [holidayName, setHolidayName] = useState("");
+  const [holidayClosed, setHolidayClosed] = useState(true);
+  const [classroomCode, setClassroomCode] = useState("");
+  const [classroomName, setClassroomName] = useState("");
+  const [classroomCap, setClassroomCap] = useState("12");
+  const [classroomLoc, setClassroomLoc] = useState("");
 
   const loadBookings = async () => {
     setLoading(true);
@@ -161,8 +247,10 @@ export function SchedulingPage() {
     try {
       const res = await schedulingApi.listBookings({
         booking_status: statusFilter || undefined,
-        page,
-        page_size: viewMode === "table" ? 15 : 50,
+        needs_reassignment: needsReassignOnly ? true : undefined,
+        date: viewMode === "calendar" ? calendarDate : undefined,
+        page: viewMode === "calendar" ? 1 : page,
+        page_size: viewMode === "table" ? 15 : 200,
       });
       setBookings(res.items);
       setTotal(res.total);
@@ -177,18 +265,24 @@ export function SchedulingPage() {
 
   const loadRefs = async () => {
     try {
-      const [instRes, vehRes, skRes] = await Promise.all([
-        instructorsApi.list({ active_only: true, page: 1, page_size: 50 }),
-        fleetApi.listVehicles({ active_only: true, page: 1, page_size: 50 }),
+      const [instRes, vehRes, skRes, roomRes, holRes] = await Promise.all([
+        instructorsApi.list({ active_only: true, page: 1, page_size: 100 }),
+        fleetApi.listVehicles({ active_only: true, page: 1, page_size: 100 }),
         lessonsApi.listSkills(),
+        schedulingApi.listClassrooms().catch(() => [] as Classroom[]),
+        schedulingApi.listHolidays().catch(() => [] as SchoolHoliday[]),
       ]);
       setInstructors(instRes.items);
       setVehicles(vehRes.items);
       setSkills(skRes);
+      setClassrooms(roomRes);
+      setHolidays(holRes);
 
       if (canBook && user?.role !== "instructor") {
-        const enrRes = await enrollmentsApi.list({ page: 1, page_size: 50 });
-        setEnrollments(enrRes.items.filter((e) => e.status === "active"));
+        const enrRes = await enrollmentsApi.list({ page: 1, page_size: 100 });
+        setEnrollments(
+          enrRes.items.filter((e) => ["active", "completed"].includes(e.status))
+        );
       }
       if (isStaff || isInstructor) {
         const [sh, lv] = await Promise.all([
@@ -209,7 +303,7 @@ export function SchedulingPage() {
 
   useEffect(() => {
     loadBookings();
-  }, [page, statusFilter, viewMode]);
+  }, [page, statusFilter, viewMode, needsReassignOnly, calendarDate]);
 
   useEffect(() => {
     if (!selectedEnrId) {
@@ -236,21 +330,26 @@ export function SchedulingPage() {
     [enrCredits, selectedCompId]
   );
 
+  const selectedIsClassroom = isClassroomComponent(currentComp);
+
   const fetchSlots = async () => {
     setBookingErr(null);
-    const duration = currentComp?.duration_minutes || 45;
-    const category =
-      currentComp?.component_type === "simulator_session"
-        ? "simulator"
-        : currentComp?.vehicle_type || "dual_control_car";
+    const args = getSlotQueryArgs(currentComp);
     try {
       const list = await schedulingApi.availableSlots({
         target_date: slotDate,
-        duration_minutes: duration,
-        vehicle_category: category,
+        duration_minutes: args.duration_minutes,
+        vehicle_category: args.vehicle_category,
+        session_type: args.session_type,
+        classroom_id:
+          selectedIsClassroom && prefClassroomId
+            ? Number(prefClassroomId)
+            : undefined,
         gender_preference: genderPref || undefined,
         instructor_id: prefInstId ? Number(prefInstId) : undefined,
-        vehicle_id: prefVehId ? Number(prefVehId) : undefined,
+        vehicle_id:
+          !selectedIsClassroom && prefVehId ? Number(prefVehId) : undefined,
+        pickup_required: !selectedIsClassroom && pickupReq,
         slot_step_minutes: 30,
       });
       setAvailSlots(list);
@@ -281,9 +380,17 @@ export function SchedulingPage() {
           : undefined,
         start_time: startISO,
         instructor_id: prefInstId ? Number(prefInstId) : undefined,
-        vehicle_id: prefVehId ? Number(prefVehId) : undefined,
-        pickup_required: pickupReq,
-        pickup_address: pickupAddr.trim() || undefined,
+        vehicle_id:
+          !selectedIsClassroom && prefVehId ? Number(prefVehId) : undefined,
+        classroom_id:
+          selectedIsClassroom && prefClassroomId
+            ? Number(prefClassroomId)
+            : undefined,
+        pickup_required: selectedIsClassroom ? false : pickupReq,
+        pickup_address:
+          !selectedIsClassroom && pickupAddr.trim()
+            ? pickupAddr.trim()
+            : undefined,
         preferred_instructor_gender: genderPref || undefined,
       });
       notify(
@@ -295,18 +402,15 @@ export function SchedulingPage() {
       const msg =
         err instanceof ApiError ? err.detail : "Booking could not be confirmed";
       setBookingErr(msg);
-      // Automatically suggest alternative slots on constraint failure
       try {
-        const duration = currentComp?.duration_minutes || 45;
-        const category =
-          currentComp?.component_type === "simulator_session"
-            ? "simulator"
-            : currentComp?.vehicle_type || "dual_control_car";
+        const args = getSlotQueryArgs(currentComp);
         const alts = await schedulingApi.availableSlots({
           target_date: slotDate,
-          duration_minutes: duration,
-          vehicle_category: category,
+          duration_minutes: args.duration_minutes,
+          vehicle_category: args.vehicle_category,
+          session_type: args.session_type,
           gender_preference: genderPref || undefined,
+          pickup_required: !selectedIsClassroom && pickupReq,
         });
         setAltSlots(alts.slice(0, 6));
       } catch {
@@ -321,11 +425,18 @@ export function SchedulingPage() {
     setActiveBooking(b);
     setDrawerErr(null);
     setDrawerAltSlots([]);
-    try {
-      setBookingEvents(await schedulingApi.bookingEvents(b.id));
-    } catch {
-      setBookingEvents([]);
-    }
+    setReassignInstId(b.instructor_id ? String(b.instructor_id) : "");
+    setReassignVehId("");
+    setReassignRoomId(b.classroom_id ? String(b.classroom_id) : "");
+    setReassignKeepTime(true);
+    setDrawerPickupReq(b.pickup_required);
+    setDrawerPickupAddr(b.pickup_address || "");
+    const [evRes, ctxRes] = await Promise.allSettled([
+      schedulingApi.bookingEvents(b.id),
+      schedulingApi.bookingContext(b.id),
+    ]);
+    setBookingEvents(evRes.status === "fulfilled" ? evRes.value : []);
+    setBookingContext(ctxRes.status === "fulfilled" ? ctxRes.value : null);
   };
 
   const handleReschedule = async () => {
@@ -335,6 +446,7 @@ export function SchedulingPage() {
     try {
       const updated = await schedulingApi.reschedule(activeBooking.id, {
         new_start_time: `${reschedDate}T${reschedTime}:00+05:30`,
+        auto_select_vehicle: activeBooking.needs_reassignment,
         notes: "Rescheduled via ERP",
       });
       notify(`Rescheduled ${updated.booking_number}`);
@@ -343,15 +455,79 @@ export function SchedulingPage() {
     } catch (err) {
       setDrawerErr(err instanceof ApiError ? err.detail : "Reschedule failed");
       try {
+        const isRoom =
+          activeBooking.session_type === "road_signs_class" ||
+          activeBooking.session_type === "theory_class";
+        const durMins = Math.max(
+          15,
+          Math.round(
+            (new Date(activeBooking.end_time).getTime() -
+              new Date(activeBooking.start_time).getTime()) /
+              60000
+          )
+        );
+        const currVeh = vehicles.find((v) => v.id === activeBooking.vehicle_id);
         const alts = await schedulingApi.availableSlots({
           target_date: reschedDate,
-          duration_minutes: 45,
-          vehicle_category: "dual_control_car",
+          duration_minutes: durMins,
+          vehicle_category: isRoom
+            ? "other"
+            : activeBooking.session_type === "simulator_session"
+            ? "simulator"
+            : currVeh?.vehicle_type || "dual_control_car",
+          session_type: activeBooking.session_type,
+          pickup_required: activeBooking.pickup_required,
         });
         setDrawerAltSlots(alts.slice(0, 4));
       } catch {
         setDrawerAltSlots([]);
       }
+    }
+  };
+
+  const handleReassign = async () => {
+    if (!activeBooking) return;
+    setDrawerErr(null);
+    try {
+      const isRoom =
+        activeBooking.session_type === "road_signs_class" ||
+        activeBooking.session_type === "theory_class";
+      const updated = await schedulingApi.reassign(activeBooking.id, {
+        instructor_id: reassignInstId ? Number(reassignInstId) : undefined,
+        vehicle_id:
+          !isRoom && reassignVehId ? Number(reassignVehId) : undefined,
+        classroom_id:
+          isRoom && reassignRoomId ? Number(reassignRoomId) : undefined,
+        new_start_time: reassignKeepTime
+          ? undefined
+          : `${reschedDate}T${reschedTime}:00+05:30`,
+        notes: reassignNotes.trim() || "Manual resource reassignment",
+      });
+      notify(`Reassigned ${updated.booking_number} cleanly`);
+      await loadBookings();
+      await openBookingDrawer(updated);
+    } catch (err) {
+      setDrawerErr(
+        err instanceof ApiError ? err.detail : "Reassignment failed"
+      );
+    }
+  };
+
+  const handleUpdatePickup = async () => {
+    if (!activeBooking) return;
+    setDrawerErr(null);
+    try {
+      const updated = await schedulingApi.updatePickup(activeBooking.id, {
+        pickup_required: drawerPickupReq,
+        pickup_address: drawerPickupAddr.trim() || null,
+      });
+      notify("Pickup preferences updated");
+      await loadBookings();
+      await openBookingDrawer(updated);
+    } catch (err) {
+      setDrawerErr(
+        err instanceof ApiError ? err.detail : "Could not update pickup"
+      );
     }
   };
 
@@ -384,12 +560,14 @@ export function SchedulingPage() {
     setEvalNotes("");
     setEvalWeak("");
     setEvalNext("");
+    setEvalErr(null);
     setEvalOpen(true);
   };
 
   const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBooking) return;
+    setEvalErr(null);
     const chosen = Object.entries(skillInputs)
       .filter(([, v]) => v.selected)
       .map(([sid, v]) => ({
@@ -398,7 +576,7 @@ export function SchedulingPage() {
         weak_area_flagged: v.weak,
       }));
     if (chosen.length === 0) {
-      setDrawerErr("Select at least one skill practised");
+      setEvalErr("Select at least one skill practised");
       return;
     }
     try {
@@ -414,7 +592,7 @@ export function SchedulingPage() {
       setActiveBooking(null);
       loadBookings();
     } catch (err) {
-      setDrawerErr(
+      setEvalErr(
         err instanceof ApiError ? err.detail : "Failed to complete lesson"
       );
     }
@@ -472,6 +650,129 @@ export function SchedulingPage() {
       loadBookings();
     } catch (err) {
       notify(err instanceof ApiError ? err.detail : "Review failed", "error");
+    }
+  };
+
+  const openCreateShift = () => {
+    setEditingShift(null);
+    setShiftInstId(instructors[0]?.id ?? "");
+    setShiftType("morning");
+    setShiftDayOfWeek("0");
+    setShiftDate("");
+    setShiftStart("06:00");
+    setShiftEnd("13:00");
+    setShiftErr(null);
+    setShiftModalOpen(true);
+  };
+
+  const openEditShift = (s: Shift) => {
+    setEditingShift(s);
+    setShiftInstId(s.instructor_id);
+    setShiftType(s.shift_type);
+    setShiftDayOfWeek(s.day_of_week != null ? String(s.day_of_week) : "");
+    setShiftDate(s.shift_date ?? "");
+    setShiftStart(s.start_time.slice(0, 5));
+    setShiftEnd(s.end_time.slice(0, 5));
+    setShiftErr(null);
+    setShiftModalOpen(true);
+  };
+
+  const handleSaveShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setShiftErr(null);
+    if (!editingShift && !shiftInstId) {
+      setShiftErr("Select an instructor.");
+      return;
+    }
+    if (!shiftDate && shiftDayOfWeek === "") {
+      setShiftErr("Choose either a recurring weekday or a specific date.");
+      return;
+    }
+    try {
+      const startTime = shiftStart.length === 5 ? `${shiftStart}:00` : shiftStart;
+      const endTime = shiftEnd.length === 5 ? `${shiftEnd}:00` : shiftEnd;
+      if (editingShift) {
+        await schedulingApi.updateShift(editingShift.id, {
+          shift_type: shiftType,
+          day_of_week: shiftDate ? null : Number(shiftDayOfWeek),
+          shift_date: shiftDate || null,
+          start_time: startTime,
+          end_time: endTime,
+        });
+        notify("Instructor shift updated");
+      } else {
+        await schedulingApi.createShift({
+          instructor_id: Number(shiftInstId),
+          shift_type: shiftType,
+          day_of_week: shiftDate ? null : Number(shiftDayOfWeek),
+          shift_date: shiftDate || null,
+          start_time: startTime,
+          end_time: endTime,
+        });
+        notify("Instructor shift created");
+      }
+      setShiftModalOpen(false);
+      loadRefs();
+    } catch (err) {
+      setShiftErr(err instanceof ApiError ? err.detail : "Failed to save shift");
+    }
+  };
+
+  const handleDeactivateShift = async (shiftId: number) => {
+    try {
+      await schedulingApi.deactivateShift(shiftId);
+      notify("Shift deactivated");
+      loadRefs();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Failed to deactivate shift", "error");
+    }
+  };
+
+  const handleCreateHoliday = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await schedulingApi.createHoliday({
+        holiday_date: holidayDate,
+        name: holidayName.trim(),
+        is_closed: holidayClosed,
+      });
+      notify("School holiday configured");
+      setHolidayDate("");
+      setHolidayName("");
+      setHolidayClosed(true);
+      loadRefs();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Failed to create holiday", "error");
+    }
+  };
+
+  const handleDeleteHoliday = async (holidayId: number) => {
+    try {
+      await schedulingApi.deleteHoliday(holidayId);
+      notify("Holiday removed");
+      loadRefs();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Failed to remove holiday", "error");
+    }
+  };
+
+  const handleCreateClassroom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await schedulingApi.createClassroom({
+        code: classroomCode.trim().toUpperCase(),
+        name: classroomName.trim(),
+        capacity: Number(classroomCap) || 12,
+        location: classroomLoc.trim() || undefined,
+      });
+      notify("Classroom added");
+      setClassroomCode("");
+      setClassroomName("");
+      setClassroomCap("12");
+      setClassroomLoc("");
+      loadRefs();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Failed to create classroom", "error");
     }
   };
 
@@ -591,6 +892,11 @@ export function SchedulingPage() {
                   label: "Shifts & Leave",
                   count: shiftSummaryRows.length + leaves.length,
                 },
+                {
+                  id: "holidays",
+                  label: "Holidays & Classrooms",
+                  count: holidays.length + classrooms.length,
+                },
               ]
             : []),
         ]}
@@ -633,7 +939,27 @@ export function SchedulingPage() {
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !needsReassignOnly;
+                    setNeedsReassignOnly(next);
+                    setViewMode(next ? "table" : viewMode);
+                    setPage(1);
+                    setSearchParams(next ? { needs_reassignment: "true" } : {});
+                  }}
+                  className={
+                    needsReassignOnly
+                      ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#B5503A] bg-[#F5EBE7] text-[#9E3F2B] px-3.5 text-[13px] font-medium cursor-pointer"
+                      : btnSecondary
+                  }
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Needs Reassignment
+                </button>
+              )}
               {viewMode === "calendar" && (
                 <input
                   type="date"
@@ -700,7 +1026,7 @@ export function SchedulingPage() {
                           <div className="text-[12.5px] text-[#73706B]">
                             {humanizeEnum(b.session_type)} •{" "}
                             {b.instructor_name || "Unassigned"} •{" "}
-                            {b.vehicle_label || "No vehicle"}
+                            {b.classroom_label || b.vehicle_label || "Unassigned"}
                           </div>
                         </div>
                       </div>
@@ -747,12 +1073,19 @@ export function SchedulingPage() {
                 },
                 {
                   key: "resource",
-                  header: "Instructor & Vehicle",
+                  header: "Instructor & Resource",
                   render: (b) => (
                     <div>
-                      <div>{b.instructor_name || "—"}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span>{b.instructor_name || "—"}</span>
+                        {b.needs_reassignment && (
+                          <span className="text-[11px] font-medium text-[#9E3F2B] border border-[#DFD2CE] bg-[#FBF0ED] px-1.5 py-0.5 rounded">
+                            Needs Reassignment
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[12.5px] text-[#73706B]">
-                        {b.vehicle_label || "—"}
+                        {b.classroom_label || b.vehicle_label || "—"}
                       </div>
                     </div>
                   ),
@@ -907,10 +1240,21 @@ export function SchedulingPage() {
             </div>
           </div>
 
-          <div>
-            <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
-              Configured Instructor Shifts (06:00 – 20:00 IST)
-            </h3>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+                Configured Instructor Shifts (06:00 – 20:00 IST)
+              </h3>
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={openCreateShift}
+                  className={btnPrimary}
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Shift
+                </button>
+              )}
+            </div>
             <DataTable
               rows={shiftSummaryRows}
               keyField={(s) => s.key}
@@ -942,6 +1286,245 @@ export function SchedulingPage() {
                 },
               ]}
             />
+
+            {isStaff && shifts.length > 0 && (
+              <div>
+                <h4 className="text-[14px] font-semibold text-[#171717] mb-2">
+                  Individual Shift Rules (Edit / Remove)
+                </h4>
+                <DataTable
+                  rows={shifts}
+                  keyField={(s) => s.id}
+                  columns={[
+                    {
+                      key: "inst",
+                      header: "Instructor",
+                      render: (s) =>
+                        instructors.find((i) => i.id === s.instructor_id)
+                          ?.full_name || `#${s.instructor_id}`,
+                    },
+                    {
+                      key: "day",
+                      header: "Day / Date",
+                      render: (s) =>
+                        s.shift_date
+                          ? formatDateIST(s.shift_date)
+                          : s.day_of_week !== null
+                          ? DAY_SHORT[s.day_of_week]
+                          : "—",
+                    },
+                    {
+                      key: "win",
+                      header: "Window",
+                      render: (s) => `${s.start_time.slice(0, 5)} – ${s.end_time.slice(0, 5)}`,
+                    },
+                    {
+                      key: "act",
+                      header: "",
+                      render: (s) => (
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditShift(s)}
+                            className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                          >
+                            <Edit3 className="w-3 h-3" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeactivateShift(s.id)}
+                            className={btnDanger + " !h-8 !px-2.5 !text-[12px]"}
+                          >
+                            <Trash2 className="w-3 h-3" /> Remove
+                          </button>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "holidays" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            {isAdmin && (
+              <form
+                onSubmit={handleCreateHoliday}
+                className="rounded-lg border border-[#EAE8E4] bg-white p-4 space-y-3"
+              >
+                <h3 className="text-[16.5px] font-semibold text-[#171717]">
+                  Configure School Holiday
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={holidayDate}
+                      onChange={(e) => setHolidayDate(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Holiday Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={holidayName}
+                      onChange={(e) => setHolidayName(e.target.value)}
+                      placeholder="e.g. Republic Day"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={holidayClosed}
+                    onChange={(e) => setHolidayClosed(e.target.checked)}
+                  />
+                  School closed (blocks all new bookings on this date)
+                </label>
+                <button type="submit" className={btnPrimary}>
+                  <Plus className="w-3.5 h-3.5" /> Add Holiday
+                </button>
+              </form>
+            )}
+
+            <div>
+              <h3 className="text-[16.5px] font-semibold text-[#171717] mb-2">
+                School Holiday Calendar
+              </h3>
+              <DataTable
+                rows={holidays}
+                keyField={(h) => h.id}
+                emptyTitle="No school holidays configured"
+                columns={[
+                  {
+                    key: "date",
+                    header: "Date",
+                    render: (h) => formatDateIST(h.holiday_date),
+                  },
+                  { key: "name", header: "Holiday", render: (h) => h.name },
+                  {
+                    key: "closed",
+                    header: "Booking Rule",
+                    render: (h) => (
+                      <StatusBadge
+                        status={h.is_closed ? "cancelled" : "active"}
+                        label={h.is_closed ? "Closed" : "Open"}
+                      />
+                    ),
+                  },
+                  {
+                    key: "del",
+                    header: "",
+                    render: (h) =>
+                      isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHoliday(h.id)}
+                          className={btnDanger + " !h-8 !px-2.5 !text-[12px]"}
+                        >
+                          Remove
+                        </button>
+                      ) : null,
+                  },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {isStaff && (
+              <form
+                onSubmit={handleCreateClassroom}
+                className="rounded-lg border border-[#EAE8E4] bg-white p-4 space-y-3"
+              >
+                <h3 className="text-[16.5px] font-semibold text-[#171717]">
+                  Add Theory / Road Signs Classroom
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Room Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={classroomCode}
+                      onChange={(e) => setClassroomCode(e.target.value)}
+                      placeholder="FG-ROOM-03"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Room Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={classroomName}
+                      onChange={(e) => setClassroomName(e.target.value)}
+                      placeholder="Traffic Simulation Lab"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Seat Capacity *</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      required
+                      value={classroomCap}
+                      onChange={(e) => setClassroomCap(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Location</label>
+                    <input
+                      type="text"
+                      value={classroomLoc}
+                      onChange={(e) => setClassroomLoc(e.target.value)}
+                      placeholder="Floor 2, Pune Flagship"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+                <button type="submit" className={btnPrimary}>
+                  <Plus className="w-3.5 h-3.5" /> Add Classroom
+                </button>
+              </form>
+            )}
+
+            <div>
+              <h3 className="text-[16.5px] font-semibold text-[#171717] mb-2">
+                Configured Classrooms
+              </h3>
+              <DataTable
+                rows={classrooms}
+                keyField={(c) => c.id}
+                emptyTitle="No classrooms configured"
+                columns={[
+                  { key: "code", header: "Code", render: (c) => c.code },
+                  { key: "name", header: "Classroom", render: (c) => c.name },
+                  {
+                    key: "cap",
+                    header: "Capacity",
+                    render: (c) => `${c.capacity} seats`,
+                  },
+                  {
+                    key: "loc",
+                    header: "Location",
+                    render: (c) => c.location || "—",
+                  },
+                ]}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -1108,41 +1691,66 @@ export function SchedulingPage() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Specific Vehicle (Optional)</label>
-              <select
-                value={prefVehId}
-                onChange={(e) => setPrefVehId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Auto-assign available</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.registration_number} ({humanizeEnum(v.vehicle_type)})
-                  </option>
-                ))}
-              </select>
+              <label className={labelCls}>
+                {selectedIsClassroom
+                  ? "Classroom (Optional)"
+                  : "Specific Vehicle (Optional)"}
+              </label>
+              {selectedIsClassroom ? (
+                <select
+                  value={prefClassroomId}
+                  onChange={(e) => setPrefClassroomId(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Auto-assign classroom</option>
+                  {classrooms.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.name} ({c.capacity} seats)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={prefVehId}
+                  onChange={(e) => setPrefVehId(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Auto-assign available</option>
+                  {vehicles.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.registration_number} ({humanizeEnum(v.vehicle_type)})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-            <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pickupReq}
-                onChange={(e) => setPickupReq(e.target.checked)}
-              />
-              Home pickup required for this lesson
-            </label>
-            {pickupReq && (
-              <input
-                type="text"
-                value={pickupAddr}
-                onChange={(e) => setPickupAddr(e.target.value)}
-                placeholder="Pickup address override (optional)"
-                className={inputCls}
-              />
-            )}
-          </div>
+          {!selectedIsClassroom ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pickupReq}
+                  onChange={(e) => setPickupReq(e.target.checked)}
+                />
+                Home pickup required (+15 min travel buffer)
+              </label>
+              {pickupReq && (
+                <input
+                  type="text"
+                  value={pickupAddr}
+                  onChange={(e) => setPickupAddr(e.target.value)}
+                  placeholder="Pickup address override (optional)"
+                  className={inputCls}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="rounded-[6px] border border-[#EAE8E4] bg-[#FAF9F7] px-3 py-2 text-xs text-[#57544F]">
+              Classroom session: reserves a classroom seat and theory-qualified instructor (no vehicle assigned).
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -1209,16 +1817,20 @@ export function SchedulingPage() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#8A8884]">Vehicle</span>
+                <span className="text-[#8A8884]">
+                  {activeBooking.classroom_label ? "Classroom" : "Vehicle"}
+                </span>
                 <span className="font-medium">
-                  {activeBooking.vehicle_label || "—"}
+                  {activeBooking.classroom_label ||
+                    activeBooking.vehicle_label ||
+                    "—"}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#8A8884]">Pickup</span>
                 <span>
                   {activeBooking.pickup_required
-                    ? activeBooking.pickup_address || "Required"
+                    ? `${activeBooking.pickup_address || "Required"} (${activeBooking.pickup_buffer_minutes || 15}m travel buffer)`
                     : "At School"}
                 </span>
               </div>
@@ -1227,6 +1839,83 @@ export function SchedulingPage() {
                 <span>{activeBooking.credit_consumed ? "Yes (1 credit)" : "No"}</span>
               </div>
             </div>
+
+            {bookingContext && (
+              <div className="rounded-md border border-[#EAE8E4] bg-[#FAF9F7] p-3.5 text-xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[#171717]">
+                    Learner Prep Context
+                  </span>
+                  {bookingContext.student_id && (
+                    <Link
+                      to={`/students/${bookingContext.student_id}`}
+                      className="text-[12px] font-medium text-[#9E3F2B] hover:underline"
+                    >
+                      Open Learner Profile →
+                    </Link>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
+                  <div>
+                    <span className="text-[#8A8884]">Contact: </span>
+                    <span className="font-medium">
+                      {bookingContext.student_phone || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#8A8884]">Remaining Credits: </span>
+                    <span className="font-semibold tabular-nums">
+                      {bookingContext.remaining_component_credits ?? "—"}
+                    </span>
+                  </div>
+                </div>
+                {bookingContext.skill_summaries.length > 0 && (
+                  <div>
+                    <div className="text-[11px] uppercase tracking-[0.04em] text-[#8A8884] font-semibold mb-1">
+                      Prior Practised Skills
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {bookingContext.skill_summaries.map((sk) => (
+                        <span
+                          key={sk.skill_id}
+                          className={`px-2 py-0.5 rounded border text-[11.5px] ${
+                            sk.weak_area_flagged
+                              ? "bg-[#FBF0ED] border-[#DFD2CE] text-[#9E3F2B]"
+                              : "bg-white border-[#EAE8E4] text-[#44423E]"
+                          }`}
+                        >
+                          {sk.skill_name}: {sk.latest_rating}/5 ({sk.sessions_practised}×)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {bookingContext.recent_evaluations.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] uppercase tracking-[0.04em] text-[#8A8884] font-semibold">
+                      Recent Instructor Notes
+                    </div>
+                    {bookingContext.recent_evaluations.slice(0, 2).map((ev) => (
+                      <div
+                        key={ev.booking_id}
+                        className="rounded border border-[#EAE8E4] bg-white p-2 text-[11.5px]"
+                      >
+                        <div className="flex justify-between font-medium text-[#171717]">
+                          <span>{ev.booking_number || `Lesson #${ev.booking_id}`}</span>
+                          <span>{ev.overall_rating}/5</span>
+                        </div>
+                        <div className="text-[#57544F] mt-0.5">{ev.summary_notes}</div>
+                        {ev.recommended_next_practice && (
+                          <div className="text-[#9E3F2B] mt-0.5">
+                            Next Focus: {ev.recommended_next_practice}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {["scheduled", "rescheduled", "in_progress"].includes(
               activeBooking.status
@@ -1251,6 +1940,142 @@ export function SchedulingPage() {
                     </button>
                   </div>
                 )}
+
+                {isStaff &&
+                  ["scheduled", "rescheduled"].includes(activeBooking.status) && (
+                    <div className="border border-[#DFD2CE] bg-[#FAF9F7] rounded-md p-3.5 space-y-2.5">
+                      <div className="text-xs font-semibold text-[#9E3F2B]">
+                        Reassign Vehicle / Instructor / Slot
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className={labelCls}>Instructor</label>
+                          <select
+                            value={reassignInstId}
+                            onChange={(e) => setReassignInstId(e.target.value)}
+                            className={inputCls}
+                          >
+                            <option value="">Keep current / auto</option>
+                            {instructors.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.full_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {activeBooking.session_type === "road_signs_class" ||
+                        activeBooking.session_type === "theory_class" ? (
+                          <div>
+                            <label className={labelCls}>Replacement Classroom</label>
+                            <select
+                              value={reassignRoomId}
+                              onChange={(e) => setReassignRoomId(e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">Select classroom...</option>
+                              {classrooms.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.code} — {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <div>
+                            <label className={labelCls}>Replacement Available Vehicle</label>
+                            <select
+                              value={reassignVehId}
+                              onChange={(e) => setReassignVehId(e.target.value)}
+                              className={inputCls}
+                            >
+                              <option value="">Select available vehicle...</option>
+                              {vehicles
+                                .filter((v) => v.availability_status === "available")
+                                .map((v) => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.registration_number} ({humanizeEnum(v.vehicle_type)})
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={reassignKeepTime}
+                          onChange={(e) => setReassignKeepTime(e.target.checked)}
+                        />
+                        Keep original lesson date & time (uses Reschedule inputs below if unchecked)
+                      </label>
+                      {!reassignKeepTime && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="date"
+                            value={reschedDate}
+                            onChange={(e) => setReschedDate(e.target.value)}
+                            className={inputCls}
+                          />
+                          <input
+                            type="time"
+                            value={reschedTime}
+                            onChange={(e) => setReschedTime(e.target.value)}
+                            className={inputCls}
+                          />
+                        </div>
+                      )}
+                      <input
+                        type="text"
+                        value={reassignNotes}
+                        onChange={(e) => setReassignNotes(e.target.value)}
+                        placeholder="Reassignment reason"
+                        className={inputCls}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleReassign}
+                        className={btnPrimary}
+                      >
+                        Apply Reassignment
+                      </button>
+                    </div>
+                  )}
+
+                {canBook &&
+                  !activeBooking.is_trial &&
+                  !["road_signs_class", "theory_class"].includes(
+                    activeBooking.session_type
+                  ) && (
+                    <div className="border border-[#EAE8E4] rounded-md p-3.5 space-y-2">
+                      <div className="text-xs font-semibold text-[#171717]">
+                        Pickup Preferences
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={drawerPickupReq}
+                          onChange={(e) => setDrawerPickupReq(e.target.checked)}
+                        />
+                        Home pickup required (+15 min travel buffer)
+                      </label>
+                      {drawerPickupReq && (
+                        <input
+                          type="text"
+                          value={drawerPickupAddr}
+                          onChange={(e) => setDrawerPickupAddr(e.target.value)}
+                          placeholder="Pickup address"
+                          className={inputCls}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleUpdatePickup}
+                        className={btnSecondary}
+                      >
+                        Update Pickup
+                      </button>
+                    </div>
+                  )}
 
                 {canBook && !activeBooking.is_trial && (
                   <div className="border border-[#EAE8E4] rounded-md p-3.5 space-y-2.5">
@@ -1344,6 +2169,7 @@ export function SchedulingPage() {
         maxWidth="max-w-2xl"
       >
         <form onSubmit={handleCompleteSubmit} className="space-y-3.5">
+          <ErrorAlert message={evalErr} />
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Overall Performance Rating (1–5)</label>
@@ -1474,6 +2300,122 @@ export function SchedulingPage() {
             </button>
             <button type="submit" className={btnPrimary}>
               Complete & Save Progress
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={shiftModalOpen}
+        onClose={() => setShiftModalOpen(false)}
+        title={editingShift ? "Edit Instructor Shift" : "Add Instructor Shift"}
+      >
+        <form onSubmit={handleSaveShift} className="space-y-3">
+          <ErrorAlert message={shiftErr} />
+          {!editingShift && (
+            <div>
+              <label className={labelCls}>Instructor *</label>
+              <select
+                required
+                value={shiftInstId}
+                onChange={(e) => setShiftInstId(Number(e.target.value))}
+                className={inputCls}
+              >
+                <option value="">Select instructor...</option>
+                {instructors.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Shift Type *</label>
+              <select
+                value={shiftType}
+                onChange={(e) => {
+                  const t = e.target.value as "morning" | "evening" | "custom";
+                  setShiftType(t);
+                  if (t === "morning") {
+                    setShiftStart("06:00");
+                    setShiftEnd("13:00");
+                  } else if (t === "evening") {
+                    setShiftStart("13:00");
+                    setShiftEnd("20:00");
+                  }
+                }}
+                className={inputCls}
+              >
+                <option value="morning">Morning (06:00–13:00)</option>
+                <option value="evening">Evening (13:00–20:00)</option>
+                <option value="custom">Custom Window</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Recurring Day (or clear for date)</label>
+              <select
+                value={shiftDate ? "" : shiftDayOfWeek}
+                onChange={(e) => {
+                  setShiftDayOfWeek(e.target.value);
+                  if (e.target.value !== "") setShiftDate("");
+                }}
+                className={inputCls}
+              >
+                <option value="">Specific Date Override</option>
+                {DAY_SHORT.map((d, idx) => (
+                  <option key={d} value={String(idx)}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className={labelCls}>Specific Date (optional)</label>
+              <input
+                type="date"
+                value={shiftDate}
+                onChange={(e) => {
+                  setShiftDate(e.target.value);
+                  if (e.target.value) setShiftDayOfWeek("");
+                }}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Start Time (IST) *</label>
+              <input
+                type="time"
+                required
+                value={shiftStart}
+                onChange={(e) => setShiftStart(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>End Time (IST) *</label>
+              <input
+                type="time"
+                required
+                value={shiftEnd}
+                onChange={(e) => setShiftEnd(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShiftModalOpen(false)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              {editingShift ? "Save Shift" : "Create Shift"}
             </button>
           </div>
         </form>

@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import {
   Banknote,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   Plus,
+  Printer,
   Receipt,
   RefreshCcw,
 } from "lucide-react";
@@ -23,6 +25,7 @@ import { KpiStrip } from "../components/ui/KpiStrip";
 import { DataTable, type Column } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { Drawer, Modal } from "../components/ui/Modal";
+import { PrintDocumentModal } from "../components/common/PrintDocumentModal";
 import {
   btnDanger,
   btnPrimary,
@@ -79,8 +82,14 @@ export function FinancePage() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
 
-  // Selected Invoice Drawer
+  // Selected Invoice Drawer & Printable View
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [printDoc, setPrintDoc] = useState<{
+    open: boolean;
+    mode: "invoice" | "receipt";
+    invoice: Invoice | null;
+    receipt?: ReceiptView | null;
+  }>({ open: false, mode: "invoice", invoice: null, receipt: null });
 
   // Generate Invoice Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -634,6 +643,26 @@ export function FinancePage() {
         }
         actions={
           <div className="flex items-center gap-2">
+            {!isInstructor && tab === "invoices" && (
+              <button
+                type="button"
+                onClick={() => {
+                  void financeApi
+                    .exportInvoicesCsv({
+                      invoice_status: statusFilter || undefined,
+                    })
+                    .catch((err) =>
+                      notify(
+                        err instanceof ApiError ? err.detail : "CSV export failed",
+                        "error"
+                      )
+                    );
+                }}
+                className={btnSecondary}
+              >
+                <Download className="w-4 h-4" /> Export CSV
+              </button>
+            )}
             {isStaff && tab === "invoices" && (
               <button
                 type="button"
@@ -854,49 +883,61 @@ export function FinancePage() {
               </div>
             </div>
 
-            {isStaff && (
-              <div className="flex flex-wrap gap-2">
-                {Number(selectedInvoice.outstanding_balance) > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setPrintDoc({
+                    open: true,
+                    mode: "invoice",
+                    invoice: selectedInvoice,
+                    receipt: null,
+                  })
+                }
+                className={btnSecondary}
+              >
+                <Printer className="w-4 h-4" /> Print Invoice / PDF
+              </button>
+              {isStaff && Number(selectedInvoice.outstanding_balance) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError(null);
+                    setPayForm({
+                      amount: selectedInvoice.outstanding_balance,
+                      payment_method: "upi",
+                      reference_number: "",
+                      idempotency_key: `pay-${selectedInvoice.id}-${Date.now()}`,
+                      notes: "",
+                    });
+                    setPayOpen(true);
+                  }}
+                  className={btnPrimary}
+                >
+                  <Banknote className="w-4 h-4" /> Record Payment
+                </button>
+              )}
+              {isAdmin &&
+                Number(selectedInvoice.paid_amount) >
+                  Number(selectedInvoice.refunded_amount) && (
                   <button
                     type="button"
                     onClick={() => {
                       setModalError(null);
-                      setPayForm({
-                        amount: selectedInvoice.outstanding_balance,
-                        payment_method: "upi",
-                        reference_number: "",
-                        idempotency_key: `pay-${selectedInvoice.id}-${Date.now()}`,
-                        notes: "",
+                      setRefundForm({
+                        amount: "",
+                        refund_method: "upi",
+                        reason: "",
+                        idempotency_key: `ref-${selectedInvoice.id}-${Date.now()}`,
                       });
-                      setPayOpen(true);
+                      setRefundOpen(true);
                     }}
-                    className={btnPrimary}
+                    className={btnDanger}
                   >
-                    <Banknote className="w-4 h-4" /> Record Payment
+                    Issue Refund
                   </button>
                 )}
-                {isAdmin &&
-                  Number(selectedInvoice.paid_amount) >
-                    Number(selectedInvoice.refunded_amount) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalError(null);
-                        setRefundForm({
-                          amount: "",
-                          refund_method: "upi",
-                          reason: "",
-                          idempotency_key: `ref-${selectedInvoice.id}-${Date.now()}`,
-                        });
-                        setRefundOpen(true);
-                      }}
-                      className={btnDanger}
-                    >
-                      Issue Refund
-                    </button>
-                  )}
-              </div>
-            )}
+            </div>
 
             {/* Line items */}
             <div className="border border-[#EAE8E4] rounded-[6px] overflow-hidden">
@@ -1117,7 +1158,7 @@ export function FinancePage() {
                 </div>
                 <div>
                   <label className={labelCls}>
-                    Separate Govt RTO Fee (0% Tax)
+                    Additional Govt RTO Fee (0% Tax)
                   </label>
                   <input
                     type="number"
@@ -1134,6 +1175,22 @@ export function FinancePage() {
                   />
                 </div>
               </div>
+              {(() => {
+                const chosen = enrollments.find(
+                  (en) => String(en.id) === enrInvForm.enrollment_id
+                );
+                if (!chosen) return null;
+                const govtInPkg = Number(chosen.included_govt_fee_snapshot || 0);
+                if (govtInPkg <= 0) return null;
+                const schoolPart = Number(chosen.total_price) - govtInPkg * chosen.quantity;
+                return (
+                  <div className="rounded-[6px] border border-[#E2DFDA] bg-[#FAF9F7] px-3 py-2 text-xs text-[#44423E]">
+                    Package split included inside {formatINR(chosen.total_price)}:{" "}
+                    <strong>{formatINR(schoolPart)}</strong> taxable school training fee +{" "}
+                    <strong>{formatINR(govtInPkg * chosen.quantity)}</strong> non-taxable Govt/RTO fee allocation. Leave additional fee at ₹0.00 unless billing extra RTO charges.
+                  </div>
+                );
+              })()}
               <label className="flex items-center gap-2 text-xs text-[#57544F]">
                 <input
                   type="checkbox"
@@ -1430,6 +1487,24 @@ export function FinancePage() {
                 <span>{formatINR(receiptData.invoice.outstanding_balance)}</span>
               </div>
             </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const rec = receiptData;
+                  setReceiptData(null);
+                  setPrintDoc({
+                    open: true,
+                    mode: "receipt",
+                    invoice: rec.invoice,
+                    receipt: rec,
+                  });
+                }}
+                className={btnPrimary}
+              >
+                <Printer className="w-4 h-4" /> Print / Save Receipt PDF
+              </button>
+            </div>
           </div>
         )}
       </Modal>
@@ -1680,6 +1755,16 @@ export function FinancePage() {
           </div>
         )}
       </Modal>
+
+      <PrintDocumentModal
+        open={printDoc.open}
+        mode={printDoc.mode}
+        invoice={printDoc.invoice}
+        receipt={printDoc.receipt}
+        onClose={() =>
+          setPrintDoc({ open: false, mode: "invoice", invoice: null, receipt: null })
+        }
+      />
     </div>
   );
 }

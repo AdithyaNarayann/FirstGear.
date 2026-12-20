@@ -58,6 +58,7 @@ export interface Lead {
   requested_trial: boolean;
   pickup_address: string | null;
   preferred_schedule: string | null;
+  preferred_instructor_gender: GenderPreference;
   notes: string | null;
   status: LeadStatus;
   assigned_staff_id: number | null;
@@ -123,6 +124,13 @@ export interface Student {
   updated_at: string;
 }
 
+export interface AccountCandidate {
+  id: number;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+}
+
 export interface GuardianLink {
   guardian_id: number;
   user_id: number | null;
@@ -133,6 +141,9 @@ export interface GuardianLink {
   is_primary: boolean;
   can_view_progress: boolean;
   can_receive_notifications: boolean;
+  can_view_payments: boolean;
+  can_view_bookings: boolean;
+  can_view_documents: boolean;
 }
 
 export interface StudentEligibility {
@@ -175,10 +186,30 @@ export interface Course {
   name: string;
   description: string | null;
   price: string;
+  included_govt_fee_amount: string;
   currency: string;
   pricing_model: CoursePricingModel;
   is_active: boolean;
   components: CourseComponent[];
+}
+
+export interface CourseOffer {
+  id: number;
+  student_id: number;
+  student_name?: string | null;
+  source_enrollment_id: number | null;
+  source_licence_case_id: number | null;
+  recommended_course_id: number;
+  recommended_course_code?: string | null;
+  recommended_course_name?: string | null;
+  recommended_course_price?: string | null;
+  status: "offered" | "accepted" | "declined" | "expired" | "converted";
+  offer_message: string | null;
+  staff_follow_up_notes: string | null;
+  converted_enrollment_id: number | null;
+  expires_at: string | null;
+  responded_at: string | null;
+  created_at: string;
 }
 
 export interface Enrollment {
@@ -190,6 +221,7 @@ export interface Enrollment {
   course_code_snapshot: string;
   course_name_snapshot: string;
   unit_price_snapshot: string;
+  included_govt_fee_snapshot: string;
   quantity: number;
   total_price: string;
   status: EnrollmentStatus;
@@ -302,12 +334,19 @@ export interface MaintenanceRecord {
   status: string;
   is_breakdown: boolean;
   reported_at: string;
+  scheduled_start_at: string | null;
+  scheduled_end_at: string | null;
   started_at: string | null;
   completed_at: string | null;
   odometer_km: number | null;
+  estimated_cost: string;
   cost: string;
   vendor_name: string | null;
   description: string;
+  completion_notes: string | null;
+  receipt_document_id: number | null;
+  availability_block_id: number | null;
+  affected_booking_ids: number[];
   created_at: string;
 }
 
@@ -372,11 +411,31 @@ export interface InstructorLeave {
   created_at: string;
 }
 
+export interface Classroom {
+  id: number;
+  code: string;
+  name: string;
+  capacity: number;
+  location: string | null;
+  is_active: boolean;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface SchoolHoliday {
+  id: number;
+  holiday_date: string;
+  name: string;
+  is_closed: boolean;
+  created_at: string;
+}
+
 export interface AvailableSlot {
   start_time: string;
   end_time: string;
   available_instructor_ids: number[];
   available_vehicle_ids: number[];
+  available_classroom_ids: number[];
 }
 
 export type LessonBookingStatus =
@@ -403,6 +462,10 @@ export interface LessonBooking {
   instructor_name?: string | null;
   vehicle_id: number | null;
   vehicle_label?: string | null;
+  classroom_id?: number | null;
+  classroom_label?: string | null;
+  pickup_buffer_minutes?: number;
+  effective_start_time?: string | null;
   start_time: string;
   end_time: string;
   status: LessonBookingStatus;
@@ -414,6 +477,35 @@ export interface LessonBooking {
   cancelled_at: string | null;
   cancellation_reason: string | null;
   created_at: string;
+}
+
+export interface BookingContext {
+  booking: LessonBooking;
+  student_id: number | null;
+  student_name: string | null;
+  student_phone: string | null;
+  pickup_required: boolean;
+  pickup_address: string | null;
+  remaining_component_credits: number | null;
+  component_name: string | null;
+  recent_evaluations: {
+    booking_id: number;
+    booking_number: string | null;
+    recorded_at: string;
+    overall_rating: number;
+    summary_notes: string;
+    weak_areas: string | null;
+    improvement_areas: string | null;
+    recommended_next_practice: string | null;
+  }[];
+  skill_summaries: {
+    skill_id: number;
+    skill_name: string;
+    category: string | null;
+    latest_rating: number;
+    sessions_practised: number;
+    weak_area_flagged: boolean;
+  }[];
 }
 
 export interface DrivingSkill {
@@ -435,15 +527,19 @@ export interface StudentProgressReport {
     skill_code: string;
     skill_name: string;
     attempts: number;
+    first_rating?: number;
     latest_rating: number;
     average_rating: number;
+    improvement_delta?: number;
     weak_area_flagged: boolean;
   }[];
   evaluations: {
     id: number;
     booking_id: number;
+    booking_number?: string | null;
     student_id: number;
     instructor_id: number;
+    instructor_name?: string | null;
     overall_rating: number;
     summary_notes: string;
     weak_areas: string | null;
@@ -523,6 +619,9 @@ export interface AttemptResult {
 
 export interface ReadinessAssessment {
   student_id: number;
+  student_name?: string;
+  student_phone?: string;
+  licence_status?: string;
   theory_attempts_count: number;
   theory_passed_count: number;
   latest_theory_score_percent: string | null;
@@ -532,6 +631,39 @@ export interface ReadinessAssessment {
   is_ready_for_learners_test: boolean;
   is_ready_for_driving_test: boolean;
   readiness_notes: string[];
+}
+
+export interface StudentKycSlot {
+  document_type: string;
+  label: string;
+  status: "valid" | "expired" | "pending" | "rejected" | "missing";
+  needs_collection: boolean;
+  document_id: number | null;
+  original_filename: string | null;
+  expiry_date: string | null;
+  rejection_reason: string | null;
+}
+
+export interface StudentKycStatus {
+  student_id: number;
+  student_name: string;
+  ready_for_enrolment_kyc: boolean;
+  slots: StudentKycSlot[];
+}
+
+export interface SchoolSettings {
+  id: number;
+  school_name: string;
+  extra_lesson_price: string;
+  default_tax_rate_percent: string;
+  min_activation_payment_percent: string;
+  operating_start_hour: number;
+  operating_end_hour: number;
+  cancellation_cutoff_hours: number;
+  reminder_lead_hours: number;
+  pickup_buffer_minutes: number;
+  updated_by_id: number | null;
+  updated_at: string;
 }
 
 export interface LicenceCase {
@@ -590,8 +722,38 @@ export interface DocumentRecord {
   rejection_reason: string | null;
   expiry_date: string | null;
   notes: string | null;
+  signer_name?: string | null;
+  terms_version?: string | null;
+  signed_at?: string | null;
+  signature_channel?: string | null;
   uploaded_by_id: number;
   created_at: string;
+}
+
+export interface EnrollmentTerms {
+  enrollment_id: number;
+  enrollment_number: string;
+  student_id: number;
+  student_name: string;
+  course_name: string;
+  total_price: string;
+  included_govt_fee: string;
+  terms_version: string;
+  terms_text: string;
+  already_signed: boolean;
+  signed_document_id: number | null;
+  signed_at: string | null;
+  signer_name: string | null;
+}
+
+export interface QuestionBankAvailability {
+  total_active_questions: number;
+  by_category: {
+    category_id: number;
+    code: string;
+    name: string;
+    active_count: number;
+  }[];
 }
 
 export interface InvoiceLineItem {
@@ -693,7 +855,7 @@ export interface NotificationItem {
   subject: string | null;
   body: string;
   payload_json: Record<string, unknown> | null;
-  status: "pending" | "sent" | "failed" | "cancelled";
+  status: "pending" | "processing" | "sent" | "retry_scheduled" | "failed" | "cancelled";
   scheduled_for: string;
   attempts: number;
   max_attempts: number;
@@ -745,6 +907,7 @@ export interface OwnerDashboardData {
     outstanding_receivables_total: string;
     extra_lesson_revenue_billed: string;
     licence_service_revenue_billed: string;
+    refresher_lesson_revenue_billed: string;
     revenue_per_course: {
       course_code: string;
       course_name: string;

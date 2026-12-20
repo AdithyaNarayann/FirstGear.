@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Car, Plus, Wrench } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { AlertTriangle, Calendar, Car, Edit3, Plus, Wrench } from "lucide-react";
 import { ApiError } from "../api/client";
-import { fleetApi } from "../api/services";
+import { documentsApi, fleetApi } from "../api/services";
 import type {
   BreakdownReportResponse,
+  DocumentRecord,
   MaintenanceRecord,
   TrafficFine,
   Vehicle,
+  VehicleAvailabilityStatus,
   VehicleCategory,
   VehicleExpense,
 } from "../types/api";
@@ -37,12 +40,14 @@ import {
 export function FleetPage() {
   const { user } = useAuth();
   const { notify } = useToast();
+  const navigate = useNavigate();
 
   const isAdmin = user?.role === "admin";
   const isStaff = user?.role === "admin" || user?.role === "receptionist";
 
   const [tab, setTab] = useState("vehicles");
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [allMaintenance, setAllMaintenance] = useState<MaintenanceRecord[]>([]);
   const [fines, setFines] = useState<TrafficFine[]>([]);
   const [expenses, setExpenses] = useState<VehicleExpense[]>([]);
   const [totalCost, setTotalCost] = useState("0.00");
@@ -67,6 +72,46 @@ export function FleetPage() {
   });
   const [modalErr, setModalErr] = useState<string | null>(null);
 
+  // Edit Vehicle Modal
+  const [editVeh, setEditVeh] = useState<Vehicle | null>(null);
+  const [editVehForm, setEditVehForm] = useState({
+    brand: "",
+    model: "",
+    availability_status: "available" as VehicleAvailabilityStatus,
+    is_active: true,
+    insurance_expiry: "",
+    registration_expiry: "",
+    puc_expiry: "",
+    fitness_expiry: "",
+    service_due_date: "",
+    odometer_km: 0,
+  });
+  const [editVehErr, setEditVehErr] = useState<string | null>(null);
+
+  // Schedule Maintenance Modal
+  const [schedOpen, setSchedOpen] = useState(false);
+  const [schedVehicleId, setSchedVehicleId] = useState<number | "">("");
+  const [schedType, setSchedType] = useState("routine_service");
+  const [schedDesc, setSchedDesc] = useState("");
+  const [schedVendor, setSchedVendor] = useState("");
+  const [schedEstCost, setSchedEstCost] = useState("0.00");
+  const [schedStart, setSchedStart] = useState(`${todayLocalISO()}T10:00`);
+  const [schedEnd, setSchedEnd] = useState(`${todayLocalISO()}T14:00`);
+  const [schedMarkNow, setSchedMarkNow] = useState(true);
+  const [schedResult, setSchedResult] = useState<MaintenanceRecord | null>(null);
+  const [schedErr, setSchedErr] = useState<string | null>(null);
+
+  // Complete Maintenance Modal
+  const [compTarget, setCompTarget] = useState<MaintenanceRecord | null>(null);
+  const [compCost, setCompCost] = useState("");
+  const [compOdo, setCompOdo] = useState("");
+  const [compVendor, setCompVendor] = useState("");
+  const [compNextDate, setCompNextDate] = useState("");
+  const [compNotes, setCompNotes] = useState("");
+  const [compReceiptDocId, setCompReceiptDocId] = useState("");
+  const [compMarkAvail, setCompMarkAvail] = useState(true);
+  const [compErr, setCompErr] = useState<string | null>(null);
+
   // Vehicle Drawer
   const [selected, setSelected] = useState<Vehicle | null>(null);
   const [maintList, setMaintList] = useState<MaintenanceRecord[]>([]);
@@ -81,6 +126,7 @@ export function FleetPage() {
   const [fineType, setFineType] = useState("Signal violation");
   const [fineAmount, setFineAmount] = useState("1000");
   const [fineTime, setFineTime] = useState(`${todayLocalISO()}T08:15`);
+  const [vehDocs, setVehDocs] = useState<DocumentRecord[]>([]);
   const [drawerErr, setDrawerErr] = useState<string | null>(null);
 
   const loadAll = async () => {
@@ -95,12 +141,14 @@ export function FleetPage() {
       setVehicles(vehRes.items);
 
       if (isStaff) {
-        const [fList, eList, costSum, al] = await Promise.all([
+        const [mList, fList, eList, costSum, al] = await Promise.all([
+          fleetApi.listAllMaintenance(),
           fleetApi.listFines(),
           fleetApi.listExpenses(),
           fleetApi.operatingCosts(),
           fleetApi.expiryAlerts(30),
         ]);
+        setAllMaintenance(mList);
         setFines(fList);
         setExpenses(eList);
         setTotalCost(costSum.total_cost);
@@ -123,9 +171,17 @@ export function FleetPage() {
     setBrkResult(null);
     setDrawerErr(null);
     try {
-      setMaintList(await fleetApi.listMaintenance(v.id));
+      const [m, docs] = await Promise.all([
+        fleetApi.listMaintenance(v.id),
+        isStaff
+          ? documentsApi.list({ owner_type: "vehicle" }).catch(() => [] as DocumentRecord[])
+          : Promise.resolve([] as DocumentRecord[]),
+      ]);
+      setMaintList(m);
+      setVehDocs(docs.filter((d) => d.owner_id === v.id));
     } catch {
       setMaintList([]);
+      setVehDocs([]);
     }
   };
 
@@ -183,18 +239,159 @@ export function FleetPage() {
     }
   };
 
-  const handleCompleteMaintenance = async (maintId: number) => {
-    if (!selected) return;
+  const openEditVehicle = (v: Vehicle) => {
+    setEditVeh(v);
+    setEditVehErr(null);
+    setEditVehForm({
+      brand: v.brand,
+      model: v.model,
+      availability_status: v.availability_status,
+      is_active: v.is_active,
+      insurance_expiry: v.insurance_expiry || "",
+      registration_expiry: v.registration_expiry || "",
+      puc_expiry: v.puc_expiry || "",
+      fitness_expiry: v.fitness_expiry || "",
+      service_due_date: v.service_due_date || "",
+      odometer_km: v.odometer_km,
+    });
+  };
+
+  const handleSaveVehicleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editVeh) return;
+    setEditVehErr(null);
     try {
-      await fleetApi.completeMaintenance(maintId, {
-        cost: "1500.00",
-        mark_vehicle_available: true,
-      });
-      notify("Maintenance completed and vehicle restored to Available");
+      const payload: Record<string, unknown> = {
+        brand: editVehForm.brand.trim(),
+        model: editVehForm.model.trim(),
+        availability_status: editVehForm.availability_status,
+        is_active: editVehForm.is_active,
+        odometer_km: Number(editVehForm.odometer_km) || 0,
+      };
+      if (editVehForm.insurance_expiry)
+        payload.insurance_expiry = editVehForm.insurance_expiry;
+      if (editVehForm.registration_expiry)
+        payload.registration_expiry = editVehForm.registration_expiry;
+      if (editVehForm.puc_expiry) payload.puc_expiry = editVehForm.puc_expiry;
+      if (editVehForm.fitness_expiry)
+        payload.fitness_expiry = editVehForm.fitness_expiry;
+      if (editVehForm.service_due_date)
+        payload.service_due_date = editVehForm.service_due_date;
+
+      const updated = await fleetApi.updateVehicle(editVeh.id, payload);
+      notify(`Updated ${updated.registration_number}`);
+      if (selected?.id === updated.id) setSelected(updated);
+      setEditVeh(null);
       await loadAll();
-      setMaintList(await fleetApi.listMaintenance(selected.id));
     } catch (err) {
-      setDrawerErr(
+      setEditVehErr(
+        err instanceof ApiError ? err.detail : "Failed to update vehicle"
+      );
+    }
+  };
+
+  const openScheduleMaintenance = (vehicleId?: number) => {
+    setSchedVehicleId(vehicleId ?? selected?.id ?? vehicles[0]?.id ?? "");
+    setSchedType("routine_service");
+    setSchedDesc("");
+    setSchedVendor("");
+    setSchedEstCost("0.00");
+    setSchedStart(`${todayLocalISO()}T10:00`);
+    setSchedEnd(`${todayLocalISO()}T14:00`);
+    setSchedMarkNow(true);
+    setSchedResult(null);
+    setSchedErr(null);
+    setSchedOpen(true);
+  };
+
+  const handleScheduleMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedVehicleId) {
+      setSchedErr("Select a vehicle.");
+      return;
+    }
+    setSchedErr(null);
+    try {
+      const payload: Record<string, unknown> = {
+        maintenance_type: schedType,
+        description: schedDesc.trim(),
+        estimated_cost: schedEstCost || "0.00",
+        mark_vehicle_in_maintenance: schedMarkNow,
+      };
+      if (schedVendor.trim()) payload.vendor_name = schedVendor.trim();
+      if (schedStart && schedEnd) {
+        payload.scheduled_start_at = `${schedStart}:00+05:30`;
+        payload.scheduled_end_at = `${schedEnd}:00+05:30`;
+      }
+      const created = await fleetApi.scheduleMaintenance(
+        Number(schedVehicleId),
+        payload
+      );
+      setSchedResult(created);
+      notify(
+        created.affected_booking_ids.length > 0
+          ? `Maintenance scheduled. ${created.affected_booking_ids.length} booking(s) need reassignment.`
+          : "Maintenance scheduled cleanly"
+      );
+      await loadAll();
+      if (selected?.id === Number(schedVehicleId)) {
+        setMaintList(await fleetApi.listMaintenance(selected.id));
+      }
+      if (created.affected_booking_ids.length === 0) {
+        setSchedOpen(false);
+      }
+    } catch (err) {
+      setSchedErr(
+        err instanceof ApiError ? err.detail : "Failed to schedule maintenance"
+      );
+    }
+  };
+
+  const openCompleteMaintenance = (m: MaintenanceRecord) => {
+    setCompTarget(m);
+    setCompCost(
+      m.estimated_cost && Number(m.estimated_cost) > 0 ? m.estimated_cost : ""
+    );
+    setCompOdo(
+      m.odometer_km != null
+        ? String(m.odometer_km)
+        : selected
+        ? String(selected.odometer_km)
+        : ""
+    );
+    setCompVendor(m.vendor_name || "");
+    setCompNextDate("");
+    setCompNotes("");
+    setCompReceiptDocId("");
+    setCompMarkAvail(true);
+    setCompErr(null);
+  };
+
+  const handleConfirmCompleteMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!compTarget) return;
+    setCompErr(null);
+    try {
+      const payload: Record<string, unknown> = {
+        cost: compCost || "0.00",
+        mark_vehicle_available: compMarkAvail,
+      };
+      if (compOdo) payload.odometer_km = Number(compOdo);
+      if (compVendor.trim()) payload.vendor_name = compVendor.trim();
+      if (compNextDate) payload.next_service_due_date = compNextDate;
+      if (compNotes.trim()) payload.notes = compNotes.trim();
+      if (compReceiptDocId.trim())
+        payload.receipt_document_id = Number(compReceiptDocId);
+
+      await fleetApi.completeMaintenance(compTarget.id, payload);
+      notify("Maintenance completed with actual cost & vehicle status updated");
+      setCompTarget(null);
+      await loadAll();
+      if (selected) {
+        setMaintList(await fleetApi.listMaintenance(selected.id));
+      }
+    } catch (err) {
+      setCompErr(
         err instanceof ApiError ? err.detail : "Failed to complete maintenance"
       );
     }
@@ -257,19 +454,31 @@ export function FleetPage() {
         title="Fleet & Operating Costs"
         subtitle="Dual-control cars, scooters, breakdowns, maintenance, fuel logs, and driver-attributed fines"
         actions={
-          isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                setModalErr(null);
-                setAddOpen(true);
-              }}
-              className={btnPrimary}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Vehicle
-            </button>
-          )
+          <div className="flex items-center gap-2">
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => openScheduleMaintenance()}
+                className={btnSecondary}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Schedule Maintenance
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModalErr(null);
+                  setAddOpen(true);
+                }}
+                className={btnPrimary}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Vehicle
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -316,6 +525,11 @@ export function FleetPage() {
           { id: "vehicles", label: "Vehicles", count: vehicles.length },
           ...(isStaff
             ? [
+                {
+                  id: "maintenance",
+                  label: "Maintenance",
+                  count: allMaintenance.length,
+                },
                 { id: "fines", label: "Traffic Fines", count: fines.length },
                 { id: "expenses", label: "Operating Expenses", count: expenses.length },
               ]
@@ -385,6 +599,87 @@ export function FleetPage() {
               key: "status",
               header: "Availability",
               render: (v) => <StatusBadge status={v.availability_status} />,
+            },
+          ]}
+        />
+      )}
+
+      {tab === "maintenance" && (
+        <DataTable
+          rows={allMaintenance}
+          keyField={(m) => m.id}
+          loading={loading}
+          columns={[
+            {
+              key: "veh",
+              header: "Vehicle & Type",
+              render: (m) => {
+                const v = vehicles.find((x) => x.id === m.vehicle_id);
+                return (
+                  <div>
+                    <div className="font-medium text-[#171717]">
+                      {v ? `${v.registration_number} • ${v.model}` : `Vehicle #${m.vehicle_id}`}
+                    </div>
+                    <div className="text-[12.5px] text-[#73706B]">
+                      {humanizeEnum(m.maintenance_type)}
+                      {m.vendor_name ? ` • ${m.vendor_name}` : ""}
+                    </div>
+                  </div>
+                );
+              },
+            },
+            {
+              key: "desc",
+              header: "Scope / Window",
+              render: (m) => (
+                <div>
+                  <div className="text-[#171717]">{m.description}</div>
+                  <div className="text-[12.5px] text-[#73706B]">
+                    {m.scheduled_start_at && m.scheduled_end_at
+                      ? `${formatDateTimeIST(m.scheduled_start_at)} – ${formatDateTimeIST(m.scheduled_end_at)}`
+                      : `Reported ${formatDateTimeIST(m.reported_at)}`}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "cost",
+              header: "Est. / Actual Cost",
+              render: (m) => (
+                <div className="tabular-nums text-xs">
+                  <div className="font-medium text-[#171717]">
+                    {formatINR(m.cost)}
+                  </div>
+                  {Number(m.estimated_cost) > 0 && (
+                    <div className="text-[#8A8884]">
+                      Est: {formatINR(m.estimated_cost)}
+                    </div>
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              render: (m) => <StatusBadge status={m.status} />,
+            },
+            {
+              key: "act",
+              header: "",
+              render: (m) =>
+                m.status !== "completed" ? (
+                  <button
+                    type="button"
+                    onClick={() => openCompleteMaintenance(m)}
+                    className={btnSecondary}
+                  >
+                    Complete
+                  </button>
+                ) : (
+                  <span className="text-xs text-[#73706B]">
+                    {m.completed_at ? formatDateIST(m.completed_at) : "Closed"}
+                  </span>
+                ),
             },
           ]}
         />
@@ -611,6 +906,27 @@ export function FleetPage() {
           <div className="space-y-5">
             <ErrorAlert message={drawerErr} />
 
+            {isStaff && (
+              <div className="flex flex-wrap gap-2">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openEditVehicle(selected)}
+                    className={btnSecondary}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit Vehicle
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openScheduleMaintenance(selected.id)}
+                  className={btnSecondary}
+                >
+                  <Calendar className="w-3.5 h-3.5" /> Schedule Maintenance
+                </button>
+              </div>
+            )}
+
             {/* Breakdown Form */}
             <form
               onSubmit={handleBreakdown}
@@ -633,10 +949,24 @@ export function FleetPage() {
                 Report Breakdown
               </button>
               {brkResult && (
-                <div className="text-xs text-[#171717] bg-white border border-[#EAE8E4] rounded p-2.5">
-                  Affected bookings: {brkResult.affected_bookings_count} •
-                  Auto-reassigned: {brkResult.reassigned_booking_ids.length} •
-                  Needs rescheduling: {brkResult.unassigned_booking_ids.length}
+                <div className="text-xs text-[#171717] bg-white border border-[#EAE8E4] rounded p-2.5 space-y-2">
+                  <div>
+                    Affected bookings: {brkResult.affected_bookings_count} •
+                    Auto-reassigned: {brkResult.reassigned_booking_ids.length} •
+                    Needs manual reassignment: {brkResult.unassigned_booking_ids.length}
+                  </div>
+                  {brkResult.unassigned_booking_ids.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(null);
+                        navigate("/scheduling?needs_reassignment=true");
+                      }}
+                      className={btnPrimary + " !h-7 !px-2.5 !text-[11.5px]"}
+                    >
+                      Reassign {brkResult.unassigned_booking_ids.length} Affected Lesson(s) →
+                    </button>
+                  )}
                 </div>
               )}
             </form>
@@ -724,6 +1054,48 @@ export function FleetPage() {
             )}
 
             <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-xs font-semibold text-[#171717]">
+                  Vehicle Documents (RC / Insurance / PUC)
+                </h4>
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/documents")}
+                    className="text-xs text-[#B5503A] hover:underline"
+                  >
+                    Upload / Verify Paper →
+                  </button>
+                )}
+              </div>
+              {vehDocs.length === 0 ? (
+                <div className="text-xs text-[#8A8884] border border-[#EAE8E4] rounded p-2.5">
+                  No uploaded papers attached to this vehicle yet.
+                </div>
+              ) : (
+                <div className="space-y-1.5 mb-4">
+                  {vehDocs.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="border border-[#EAE8E4] rounded p-2 text-xs flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <span className="font-medium text-[#171717]">
+                          {humanizeEnum(doc.document_type)}
+                        </span>
+                        <span className="text-[#8A8884] ml-2">
+                          {doc.original_filename}
+                          {doc.expiry_date ? ` · Exp ${formatDateIST(doc.expiry_date)}` : ""}
+                        </span>
+                      </div>
+                      <StatusBadge status={doc.verification_status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
               <h4 className="text-xs font-semibold text-[#171717] mb-2">
                 Maintenance & Breakdown History
               </h4>
@@ -738,16 +1110,19 @@ export function FleetPage() {
                         {humanizeEnum(m.maintenance_type)} — {m.description}
                       </div>
                       <div className="text-[#8A8884]">
-                        {formatDateTimeIST(m.reported_at)} •{" "}
-                        {formatINR(m.cost)}
+                        {m.scheduled_start_at && m.scheduled_end_at
+                          ? `${formatDateTimeIST(m.scheduled_start_at)} – ${formatDateTimeIST(m.scheduled_end_at)}`
+                          : formatDateTimeIST(m.reported_at)}{" "}
+                        • {formatINR(m.cost)}
+                        {m.vendor_name ? ` • ${m.vendor_name}` : ""}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <StatusBadge status={m.status} />
                       {isStaff && m.status !== "completed" && (
                         <button
                           type="button"
-                          onClick={() => handleCompleteMaintenance(m.id)}
+                          onClick={() => openCompleteMaintenance(m)}
                           className={btnSecondary}
                         >
                           Complete
@@ -761,6 +1136,393 @@ export function FleetPage() {
           </div>
         )}
       </Drawer>
+
+      {/* Edit Vehicle Modal */}
+      <Modal
+        open={Boolean(editVeh)}
+        onClose={() => setEditVeh(null)}
+        title={`Edit Vehicle${editVeh ? `: ${editVeh.registration_number}` : ""}`}
+        maxWidth="max-w-xl"
+      >
+        <ErrorAlert message={editVehErr} />
+        <form onSubmit={handleSaveVehicleEdit} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Brand *</label>
+              <input
+                type="text"
+                required
+                value={editVehForm.brand}
+                onChange={(e) =>
+                  setEditVehForm({ ...editVehForm, brand: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Model *</label>
+              <input
+                type="text"
+                required
+                value={editVehForm.model}
+                onChange={(e) =>
+                  setEditVehForm({ ...editVehForm, model: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Availability Status *</label>
+              <select
+                value={editVehForm.availability_status}
+                onChange={(e) =>
+                  setEditVehForm({
+                    ...editVehForm,
+                    availability_status: e.target
+                      .value as VehicleAvailabilityStatus,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="available">Available</option>
+                <option value="in_maintenance">In Maintenance</option>
+                <option value="breakdown">Breakdown</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Odometer (km)</label>
+              <input
+                type="number"
+                min={0}
+                value={editVehForm.odometer_km}
+                onChange={(e) =>
+                  setEditVehForm({
+                    ...editVehForm,
+                    odometer_km: Number(e.target.value),
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Insurance Expiry</label>
+              <input
+                type="date"
+                value={editVehForm.insurance_expiry}
+                onChange={(e) =>
+                  setEditVehForm({
+                    ...editVehForm,
+                    insurance_expiry: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Registration Expiry</label>
+              <input
+                type="date"
+                value={editVehForm.registration_expiry}
+                onChange={(e) =>
+                  setEditVehForm({
+                    ...editVehForm,
+                    registration_expiry: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>PUC Expiry</label>
+              <input
+                type="date"
+                value={editVehForm.puc_expiry}
+                onChange={(e) =>
+                  setEditVehForm({ ...editVehForm, puc_expiry: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Service Due Date</label>
+              <input
+                type="date"
+                value={editVehForm.service_due_date}
+                onChange={(e) =>
+                  setEditVehForm({
+                    ...editVehForm,
+                    service_due_date: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={editVehForm.is_active}
+              onChange={(e) =>
+                setEditVehForm({ ...editVehForm, is_active: e.target.checked })
+              }
+            />
+            Vehicle active in fleet
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditVeh(null)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Save Vehicle
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Schedule Maintenance Modal */}
+      <Modal
+        open={schedOpen}
+        onClose={() => setSchedOpen(false)}
+        title="Schedule Vehicle Maintenance"
+        subtitle="Blocks the vehicle over the maintenance window and flags conflicting bookings"
+        maxWidth="max-w-xl"
+      >
+        <ErrorAlert message={schedErr} />
+        <form onSubmit={handleScheduleMaintenance} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Vehicle *</label>
+              <select
+                required
+                value={schedVehicleId}
+                onChange={(e) => setSchedVehicleId(Number(e.target.value))}
+                className={inputCls}
+              >
+                <option value="">Select vehicle...</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.registration_number} • {v.brand} {v.model}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Maintenance Type *</label>
+              <select
+                value={schedType}
+                onChange={(e) => setSchedType(e.target.value)}
+                className={inputCls}
+              >
+                <option value="routine_service">Routine Service</option>
+                <option value="repair">Repair</option>
+                <option value="inspection">Inspection / Fitness</option>
+                <option value="tyre_battery">Tyre / Battery</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Vendor / Service Centre</label>
+              <input
+                type="text"
+                value={schedVendor}
+                onChange={(e) => setSchedVendor(e.target.value)}
+                placeholder="e.g. Pune Maruti Service"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Estimated Cost (INR)</label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={schedEstCost}
+                onChange={(e) => setSchedEstCost(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Window Start (IST)</label>
+              <input
+                type="datetime-local"
+                value={schedStart}
+                onChange={(e) => setSchedStart(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Window End (IST)</label>
+              <input
+                type="datetime-local"
+                value={schedEnd}
+                onChange={(e) => setSchedEnd(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>Work Description *</label>
+            <textarea
+              rows={2}
+              required
+              minLength={2}
+              value={schedDesc}
+              onChange={(e) => setSchedDesc(e.target.value)}
+              placeholder="e.g. 20,000 km periodic service, clutch plate check, alignment"
+              className={inputCls}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={schedMarkNow}
+              onChange={(e) => setSchedMarkNow(e.target.checked)}
+            />
+            Mark vehicle status as In Maintenance when window starts immediately
+          </label>
+
+          {schedResult && schedResult.affected_booking_ids.length > 0 && (
+            <div className="rounded-md border border-[#E6B84D] bg-[#FFFBEB] p-3 text-xs text-[#784A0A] space-y-2">
+              <div className="font-semibold">
+                {schedResult.affected_booking_ids.length} booking(s) overlap with
+                this maintenance window (IDs:{" "}
+                {schedResult.affected_booking_ids.join(", ")})
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSchedOpen(false);
+                  navigate("/scheduling?needs_reassignment=true");
+                }}
+                className={btnPrimary + " !h-7 !px-2.5 !text-[11.5px]"}
+              >
+                Reassign Conflicting Lessons →
+              </button>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSchedOpen(false)}
+              className={btnSecondary}
+            >
+              Close
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Schedule Maintenance
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Complete Maintenance Modal (Real Cost & Receipt) */}
+      <Modal
+        open={Boolean(compTarget)}
+        onClose={() => setCompTarget(null)}
+        title="Complete Maintenance Record"
+        subtitle={
+          compTarget
+            ? `${humanizeEnum(compTarget.maintenance_type)} • ${compTarget.description}`
+            : undefined
+        }
+        maxWidth="max-w-lg"
+      >
+        <ErrorAlert message={compErr} />
+        <form onSubmit={handleConfirmCompleteMaintenance} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Actual Cost (INR) *</label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                required
+                value={compCost}
+                onChange={(e) => setCompCost(e.target.value)}
+                placeholder="Enter actual invoice cost"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Odometer Reading (km)</label>
+              <input
+                type="number"
+                min={0}
+                value={compOdo}
+                onChange={(e) => setCompOdo(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Vendor / Service Centre</label>
+              <input
+                type="text"
+                value={compVendor}
+                onChange={(e) => setCompVendor(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Next Service Due Date</label>
+              <input
+                type="date"
+                value={compNextDate}
+                onChange={(e) => setCompNextDate(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Receipt Document ID (optional)</label>
+              <input
+                type="number"
+                min={1}
+                value={compReceiptDocId}
+                onChange={(e) => setCompReceiptDocId(e.target.value)}
+                placeholder="Linked uploaded receipt ID"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex items-end pb-1">
+              <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={compMarkAvail}
+                  onChange={(e) => setCompMarkAvail(e.target.checked)}
+                />
+                Restore vehicle to Available
+              </label>
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>Completion Notes</label>
+            <textarea
+              rows={2}
+              value={compNotes}
+              onChange={(e) => setCompNotes(e.target.value)}
+              placeholder="Parts replaced, inspection findings, mechanic remarks..."
+              className={inputCls}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCompTarget(null)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Complete Maintenance
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

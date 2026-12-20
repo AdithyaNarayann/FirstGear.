@@ -97,14 +97,14 @@ const NAV_ITEMS: NavItem[] = [
     label: "Progress",
     section: "finance",
     icon: <BookOpen className="w-4 h-4 stroke-[1.75]" />,
-    roles: ["student", "parent"],
+    roles: ["admin", "receptionist", "instructor", "student", "parent"],
   },
   {
     to: "/assessments",
     label: "Practice Tests",
     section: "finance",
     icon: <ClipboardCheck className="w-4 h-4 stroke-[1.75]" />,
-    roles: ["admin", "receptionist", "student"],
+    roles: ["admin", "receptionist", "instructor", "student"],
   },
   {
     to: "/finance",

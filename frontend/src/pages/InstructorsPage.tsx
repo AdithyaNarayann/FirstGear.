@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Plus, UserCheck } from "lucide-react";
+import { Edit3, Plus, UserCheck } from "lucide-react";
 import { ApiError } from "../api/client";
 import { instructorsApi } from "../api/services";
 import type {
   CompensationModel,
+  EmploymentStatus,
   Instructor,
   InstructorGender,
   VehicleCategory,
@@ -103,6 +104,22 @@ export function InstructorsPage() {
     }
   };
 
+  const [editInst, setEditInst] = useState<Instructor | null>(null);
+  const [editErr, setEditErr] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    full_name: "",
+    phone: "",
+    gender: "female" as InstructorGender,
+    employment_status: "active" as EmploymentStatus,
+    licence_number: "",
+    licence_expiry: "",
+    experience_years: 0,
+    compensation_model: "hourly" as CompensationModel,
+    compensation_rate: "350.00",
+    is_active: true,
+    categories: ["dual_control_car"] as VehicleCategory[],
+  });
+
   const toggleCategory = (cat: VehicleCategory) => {
     setForm((prev) => {
       const has = prev.categories.includes(cat);
@@ -111,6 +128,68 @@ export function InstructorsPage() {
         : [...prev.categories, cat];
       return { ...prev, categories: next.length > 0 ? next : [cat] };
     });
+  };
+
+  const openEdit = (inst: Instructor) => {
+    setEditInst(inst);
+    setEditErr(null);
+    setEditForm({
+      full_name: inst.full_name,
+      phone: inst.phone || "",
+      gender: inst.gender,
+      employment_status: inst.employment_status,
+      licence_number: inst.licence_number || "",
+      licence_expiry: inst.licence_expiry || "",
+      experience_years: inst.experience_years,
+      compensation_model: inst.compensation_model || "hourly",
+      compensation_rate: inst.compensation_rate || "350.00",
+      is_active: inst.is_active,
+      categories:
+        inst.vehicle_categories.length > 0
+          ? inst.vehicle_categories
+          : ["dual_control_car"],
+    });
+  };
+
+  const toggleEditCategory = (cat: VehicleCategory) => {
+    setEditForm((prev) => {
+      const has = prev.categories.includes(cat);
+      const next = has
+        ? prev.categories.filter((c) => c !== cat)
+        : [...prev.categories, cat];
+      return { ...prev, categories: next.length > 0 ? next : [cat] };
+    });
+  };
+
+  const handleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editInst) return;
+    setEditErr(null);
+    try {
+      const patch: Record<string, unknown> = {
+        full_name: editForm.full_name.trim(),
+        gender: editForm.gender,
+        employment_status: editForm.employment_status,
+        experience_years: Number(editForm.experience_years) || 0,
+        compensation_model: editForm.compensation_model,
+        compensation_rate: editForm.compensation_rate,
+        is_active: editForm.is_active,
+      };
+      if (editForm.phone.trim()) patch.phone = editForm.phone.trim();
+      if (editForm.licence_number.trim())
+        patch.licence_number = editForm.licence_number.trim();
+      if (editForm.licence_expiry) patch.licence_expiry = editForm.licence_expiry;
+
+      await instructorsApi.update(editInst.id, patch);
+      await instructorsApi.updateCategories(editInst.id, editForm.categories);
+      notify(`Updated instructor ${editForm.full_name}`);
+      setEditInst(null);
+      load();
+    } catch (err) {
+      setEditErr(
+        err instanceof ApiError ? err.detail : "Failed to update instructor"
+      );
+    }
   };
 
   return (
@@ -192,7 +271,7 @@ export function InstructorsPage() {
             render: (i) =>
               i.compensation_rate
                 ? `${formatINR(i.compensation_rate)} (${humanizeEnum(
-                    i.compensation_model
+                    i.compensation_model || "hourly"
                   )})`
                 : "Restricted",
           },
@@ -201,6 +280,26 @@ export function InstructorsPage() {
             header: "Status",
             render: (i) => <StatusBadge status={i.employment_status} />,
           },
+          ...(isAdmin
+            ? [
+                {
+                  key: "actions",
+                  header: "",
+                  render: (i: Instructor) => (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(i);
+                      }}
+                      className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                    >
+                      <Edit3 className="w-3 h-3" /> Edit
+                    </button>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
 
@@ -372,6 +471,198 @@ export function InstructorsPage() {
             </button>
             <button type="submit" className={btnPrimary}>
               Create Instructor
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(editInst)}
+        onClose={() => setEditInst(null)}
+        title={`Edit Instructor${editInst ? `: ${editInst.full_name}` : ""}`}
+        subtitle="Update contact, licence, employment status, compensation, and vehicle qualifications"
+        maxWidth="max-w-2xl"
+      >
+        <ErrorAlert message={editErr} />
+        <form onSubmit={handleEdit} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Full Name *</label>
+              <input
+                type="text"
+                required
+                value={editForm.full_name}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, full_name: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Phone</label>
+              <input
+                type="text"
+                value={editForm.phone}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, phone: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Gender *</label>
+              <select
+                value={editForm.gender}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    gender: e.target.value as InstructorGender,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Employment Status *</label>
+              <select
+                value={editForm.employment_status}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    employment_status: e.target.value as EmploymentStatus,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="active">Active</option>
+                <option value="on_leave">On Leave</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Driving Licence #</label>
+              <input
+                type="text"
+                value={editForm.licence_number}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, licence_number: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Licence Expiry</label>
+              <input
+                type="date"
+                value={editForm.licence_expiry}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, licence_expiry: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Experience (Years)</label>
+              <input
+                type="number"
+                min={0}
+                max={60}
+                value={editForm.experience_years}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    experience_years: Number(e.target.value),
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Compensation Model</label>
+              <select
+                value={editForm.compensation_model}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    compensation_model: e.target.value as CompensationModel,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="hourly">Hourly</option>
+                <option value="per_lesson">Per Lesson</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Rate (INR) *</label>
+              <input
+                type="number"
+                step="0.01"
+                required
+                value={editForm.compensation_rate}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    compensation_rate: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div className="flex items-end pb-1">
+              <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.is_active}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, is_active: e.target.checked })
+                  }
+                />
+                Instructor active for new lesson assignments
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className={labelCls}>Vehicle Categories Qualified to Teach</label>
+            <div className="flex flex-wrap gap-4 pt-1">
+              {(
+                [
+                  "dual_control_car",
+                  "scooter",
+                  "simulator",
+                  "other",
+                ] as VehicleCategory[]
+              ).map((cat) => (
+                <label
+                  key={cat}
+                  className="flex items-center gap-2 text-xs cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={editForm.categories.includes(cat)}
+                    onChange={() => toggleEditCategory(cat)}
+                  />
+                  {humanizeEnum(cat)}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditInst(null)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Save Changes
             </button>
           </div>
         </form>

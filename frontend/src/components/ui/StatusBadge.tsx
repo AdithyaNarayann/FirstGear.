@@ -11,6 +11,9 @@ const POSITIVE_STATUSES = new Set([
   "test_passed",
   "submitted",
   "converted",
+  "completed",
+  "sent",
+  "accepted",
 ]);
 
 const ACTIVE_PENDING_STATUSES = new Set([
@@ -21,6 +24,8 @@ const ACTIVE_PENDING_STATUSES = new Set([
   "trial_completed",
   "in_progress",
   "pending",
+  "processing",
+  "retry_scheduled",
   "pending_payment",
   "partially_paid",
   "issued",
@@ -31,6 +36,7 @@ const ACTIVE_PENDING_STATUSES = new Set([
   "dl_eligible",
   "test_scheduled",
   "requested",
+  "offered",
 ]);
 
 const CRITICAL_STATUSES = new Set([
@@ -43,6 +49,7 @@ const CRITICAL_STATUSES = new Set([
   "ll_expired",
   "test_failed",
   "unpaid",
+  "declined",
 ]);
 
 export function StatusBadge({

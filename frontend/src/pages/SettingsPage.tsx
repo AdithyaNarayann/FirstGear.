@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { KeyRound, Plus, Shield, UserCheck } from "lucide-react";
-import { auditApi, authApi, usersApi } from "../api/services";
+import { KeyRound, Plus, Shield, SlidersHorizontal, UserCheck } from "lucide-react";
+import { auditApi, authApi, schoolSettingsApi, usersApi } from "../api/services";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -18,7 +18,7 @@ import {
 } from "../components/ui/FormControls";
 import { formatDateTimeIST, humanizeEnum } from "../utils/format";
 import { evaluatePassword } from "../utils/password";
-import type { AuditLogItem, User, UserRole } from "../types/api";
+import type { AuditLogItem, SchoolSettings, User, UserRole } from "../types/api";
 
 export function SettingsPage() {
   const { user, refreshUser } = useAuth();
@@ -57,6 +57,22 @@ export function SettingsPage() {
   const [auditsPage, setAuditsPage] = useState(1);
   const [auditsLoading, setAuditsLoading] = useState(false);
   const [entityFilter, setEntityFilter] = useState("");
+
+  // Admin School Configuration State
+  const [schoolCfg, setSchoolCfg] = useState<SchoolSettings | null>(null);
+  const [cfgForm, setCfgForm] = useState({
+    school_name: "FirstGear Driving School",
+    extra_lesson_price: "450.00",
+    default_tax_rate_percent: "18.00",
+    min_activation_payment_percent: "50.00",
+    operating_start_hour: 6,
+    operating_end_hour: 20,
+    cancellation_cutoff_hours: 3,
+    reminder_lead_hours: 24,
+    pickup_buffer_minutes: 15,
+  });
+  const [cfgSaving, setCfgSaving] = useState(false);
+  const [cfgError, setCfgError] = useState<string | null>(null);
 
   const loadUsers = async (p = usersPage) => {
     if (!isAdmin) return;
@@ -100,6 +116,45 @@ export function SettingsPage() {
   useEffect(() => {
     if (tab === "audit" && isAdmin) void loadAudits(auditsPage);
   }, [tab, auditsPage, entityFilter, isAdmin]);
+
+  useEffect(() => {
+    if (tab === "school" && isAdmin) {
+      schoolSettingsApi
+        .get()
+        .then((res) => {
+          setSchoolCfg(res);
+          setCfgForm({
+            school_name: res.school_name,
+            extra_lesson_price: res.extra_lesson_price,
+            default_tax_rate_percent: res.default_tax_rate_percent,
+            min_activation_payment_percent: res.min_activation_payment_percent,
+            operating_start_hour: res.operating_start_hour,
+            operating_end_hour: res.operating_end_hour,
+            cancellation_cutoff_hours: res.cancellation_cutoff_hours,
+            reminder_lead_hours: res.reminder_lead_hours,
+            pickup_buffer_minutes: res.pickup_buffer_minutes,
+          });
+        })
+        .catch(() => {});
+    }
+  }, [tab, isAdmin]);
+
+  const handleSaveSchoolConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCfgError(null);
+    setCfgSaving(true);
+    try {
+      const updated = await schoolSettingsApi.update(cfgForm);
+      setSchoolCfg(updated);
+      notify("School operational & pricing configuration saved", "success");
+    } catch (err) {
+      setCfgError(
+        err instanceof ApiError ? err.detail : "Failed to save school settings"
+      );
+    } finally {
+      setCfgSaving(false);
+    }
+  };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,6 +386,7 @@ export function SettingsPage() {
         <Tabs
           tabs={[
             { id: "account", label: "My Account & Security" },
+            { id: "school", label: "School & Pricing Policy" },
             { id: "users", label: "Users & Roles", count: usersTotal || undefined },
             { id: "audit", label: "Audit Logs", count: auditsTotal || undefined },
           ]}
@@ -429,6 +485,184 @@ export function SettingsPage() {
           total={usersTotal}
           onPageChange={setUsersPage}
         />
+      )}
+
+      {tab === "school" && isAdmin && (
+        <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white max-w-3xl">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="w-4 h-4 text-[#B5503A]" />
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+                Configurable School Policies & Pricing
+              </h2>
+            </div>
+            {schoolCfg && (
+              <span className="text-[11px] text-[#8A8884]">
+                Last updated {formatDateTimeIST(schoolCfg.updated_at)}
+              </span>
+            )}
+          </div>
+          <form onSubmit={handleSaveSchoolConfig} className="space-y-4">
+            <ErrorAlert message={cfgError} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="sm:col-span-2">
+                <label className={labelCls}>School Display Name</label>
+                <input
+                  required
+                  value={cfgForm.school_name}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({ ...f, school_name: e.target.value }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Extra Lesson Price (INR / lesson)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  required
+                  value={cfgForm.extra_lesson_price}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({ ...f, extra_lesson_price: e.target.value }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Default GST Tax Rate (%)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={100}
+                  required
+                  value={cfgForm.default_tax_rate_percent}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      default_tax_rate_percent: e.target.value,
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>
+                  Minimum Activation Payment (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={100}
+                  required
+                  value={cfgForm.min_activation_payment_percent}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      min_activation_payment_percent: e.target.value,
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>
+                  Chargeable Cancellation Window (&lt; hours)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={72}
+                  required
+                  value={cfgForm.cancellation_cutoff_hours}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      cancellation_cutoff_hours: Number(e.target.value),
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Operating Start Hour (0–23)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  required
+                  value={cfgForm.operating_start_hour}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      operating_start_hour: Number(e.target.value),
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Operating End Hour (1–24)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  required
+                  value={cfgForm.operating_end_hour}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      operating_end_hour: Number(e.target.value),
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Lesson Reminder Lead (hours)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={168}
+                  required
+                  value={cfgForm.reminder_lead_hours}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      reminder_lead_hours: Number(e.target.value),
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Home Pickup Buffer (minutes)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  required
+                  value={cfgForm.pickup_buffer_minutes}
+                  onChange={(e) =>
+                    setCfgForm((f) => ({
+                      ...f,
+                      pickup_buffer_minutes: Number(e.target.value),
+                    }))
+                  }
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end pt-1">
+              <button type="submit" disabled={cfgSaving} className={btnPrimary}>
+                {cfgSaving ? "Saving..." : "Save School Configuration"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {tab === "audit" && isAdmin && (

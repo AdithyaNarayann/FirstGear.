@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Award, CheckCircle2, ClipboardCheck, Plus, XCircle } from "lucide-react";
+import { Award, CheckCircle2, ClipboardCheck, Edit3, Plus, XCircle } from "lucide-react";
 import { assessmentsApi, studentsApi } from "../api/services";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -21,6 +21,7 @@ import { formatDateTimeIST, humanizeEnum } from "../utils/format";
 import type {
   AttemptResult,
   AttemptStart,
+  QuestionBankAvailability,
   QuestionCategory,
   ReadinessAssessment,
   Student,
@@ -43,9 +44,14 @@ export function AssessmentsPage() {
 
   const isAdmin = user?.role === "admin";
   const isStaff = user?.role === "admin" || user?.role === "receptionist";
+  const canViewCohort = isStaff || user?.role === "instructor";
+  const canStartQuiz = isStaff || user?.role === "student";
   const [tab, setTab] = useState("practice");
 
   const [students, setStudents] = useState<Student[]>([]);
+  const [cohortRows, setCohortRows] = useState<ReadinessAssessment[]>([]);
+  const [cohortReadyOnly, setCohortReadyOnly] = useState<"all" | "ready" | "prep">("all");
+  const [cohortLoading, setCohortLoading] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [categories, setCategories] = useState<QuestionCategory[]>([]);
   const [readiness, setReadiness] = useState<ReadinessAssessment | null>(null);
@@ -54,6 +60,7 @@ export function AssessmentsPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Active test attempt state
+  const [availability, setAvailability] = useState<QuestionBankAvailability | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [startingTest, setStartingTest] = useState(false);
@@ -65,6 +72,7 @@ export function AssessmentsPage() {
   // Admin question bank state
   const [questions, setQuestions] = useState<AdminQuestion[]>([]);
   const [qModalOpen, setQModalOpen] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<AdminQuestion | null>(null);
   const [qForm, setQForm] = useState({
     category_id: "",
     prompt: "",
@@ -75,20 +83,30 @@ export function AssessmentsPage() {
     correct_option: "A",
     explanation: "",
     difficulty: "medium",
+    is_active: true,
   });
   const [qSaving, setQSaving] = useState(false);
   const [qError, setQError] = useState<string | null>(null);
+
+  const refreshAvailability = () => {
+    assessmentsApi
+      .availability()
+      .then((av) => setAvailability(av))
+      .catch(() => null);
+  };
 
   useEffect(() => {
     let active = true;
     Promise.all([
       assessmentsApi.listCategories(),
       studentsApi.list({ page_size: 100 }),
+      assessmentsApi.availability().catch(() => null),
     ])
-      .then(([cats, studs]) => {
+      .then(([cats, studs, av]) => {
         if (!active) return;
         setCategories(cats);
         setStudents(studs.items);
+        if (av) setAvailability(av);
         if (cats.length > 0) {
           setQForm((f) => ({ ...f, category_id: String(cats[0].id) }));
         }
@@ -136,8 +154,9 @@ export function AssessmentsPage() {
   const loadAdminQuestions = async () => {
     if (!isAdmin) return;
     try {
-      const res = await assessmentsApi.listQuestionsAdmin();
+      const res = await assessmentsApi.listQuestionsAdmin(undefined, false);
       setQuestions(res as unknown as AdminQuestion[]);
+      refreshAvailability();
     } catch (err) {
       notify(
         err instanceof ApiError ? err.detail : "Failed to load question bank",
@@ -150,7 +169,23 @@ export function AssessmentsPage() {
     if (tab === "bank" && isAdmin) {
       void loadAdminQuestions();
     }
-  }, [tab, isAdmin]);
+    if (tab === "cohort" && canViewCohort) {
+      setCohortLoading(true);
+      assessmentsApi
+        .getReadinessCohort({
+          ready_only:
+            cohortReadyOnly === "ready"
+              ? true
+              : cohortReadyOnly === "prep"
+              ? false
+              : undefined,
+          limit: 150,
+        })
+        .then(setCohortRows)
+        .catch(() => {})
+        .finally(() => setCohortLoading(false));
+    }
+  }, [tab, isAdmin, canViewCohort, cohortReadyOnly]);
 
   const handleStartTest = async () => {
     if (!selectedStudentId) {
@@ -207,7 +242,44 @@ export function AssessmentsPage() {
     }
   };
 
-  const handleCreateQuestion = async (e: React.FormEvent) => {
+  const openCreateQuestion = () => {
+    setEditingQuestion(null);
+    setQError(null);
+    setQForm({
+      category_id: categories[0] ? String(categories[0].id) : "",
+      prompt: "",
+      optA: "",
+      optB: "",
+      optC: "",
+      optD: "",
+      correct_option: "A",
+      explanation: "",
+      difficulty: "medium",
+      is_active: true,
+    });
+    setQModalOpen(true);
+  };
+
+  const openEditQuestion = (q: AdminQuestion) => {
+    setEditingQuestion(q);
+    setQError(null);
+    const byKey = new Map(q.options.map((o) => [o.key, o.text]));
+    setQForm({
+      category_id: String(q.category_id),
+      prompt: q.prompt,
+      optA: byKey.get("A") || "",
+      optB: byKey.get("B") || "",
+      optC: byKey.get("C") || "",
+      optD: byKey.get("D") || "",
+      correct_option: q.correct_option,
+      explanation: q.explanation || "",
+      difficulty: q.difficulty,
+      is_active: q.is_active,
+    });
+    setQModalOpen(true);
+  };
+
+  const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     setQSaving(true);
     setQError(null);
@@ -218,25 +290,30 @@ export function AssessmentsPage() {
         ...(qForm.optC.trim() ? [{ key: "C", text: qForm.optC }] : []),
         ...(qForm.optD.trim() ? [{ key: "D", text: qForm.optD }] : []),
       ];
-      await assessmentsApi.createQuestion({
-        category_id: Number(qForm.category_id),
-        prompt: qForm.prompt,
-        options,
-        correct_option: qForm.correct_option,
-        explanation: qForm.explanation || null,
-        difficulty: qForm.difficulty,
-      });
-      notify("Question added to bank", "success");
+      if (editingQuestion) {
+        await assessmentsApi.updateQuestion(editingQuestion.id, {
+          category_id: Number(qForm.category_id),
+          prompt: qForm.prompt,
+          options,
+          correct_option: qForm.correct_option,
+          explanation: qForm.explanation || null,
+          difficulty: qForm.difficulty,
+          is_active: qForm.is_active,
+        });
+        notify("Question updated in bank", "success");
+      } else {
+        await assessmentsApi.createQuestion({
+          category_id: Number(qForm.category_id),
+          prompt: qForm.prompt,
+          options,
+          correct_option: qForm.correct_option,
+          explanation: qForm.explanation || null,
+          difficulty: qForm.difficulty,
+        });
+        notify("Question added to bank", "success");
+      }
       setQModalOpen(false);
-      setQForm((f) => ({
-        ...f,
-        prompt: "",
-        optA: "",
-        optB: "",
-        optC: "",
-        optD: "",
-        explanation: "",
-      }));
+      setEditingQuestion(null);
       await loadAdminQuestions();
     } catch (err) {
       setQError(err instanceof ApiError ? err.detail : "Failed to save question");
@@ -301,6 +378,28 @@ export function AssessmentsPage() {
     },
   ];
 
+  const eligibleQuestionCount = availability
+    ? selectedCategoryId
+      ? availability.by_category.find(
+          (c) => String(c.category_id) === selectedCategoryId
+        )?.active_count ?? 0
+      : availability.total_active_questions
+    : 0;
+
+  const availableCountOptions = (() => {
+    if (eligibleQuestionCount <= 0) return [];
+    const presets = [5, 10, 15, 20].filter((n) => n <= eligibleQuestionCount);
+    if (presets.length === 0) return [eligibleQuestionCount];
+    return presets;
+  })();
+
+  useEffect(() => {
+    if (availableCountOptions.length === 0) return;
+    if (!availableCountOptions.includes(questionCount)) {
+      setQuestionCount(availableCountOptions[availableCountOptions.length - 1]);
+    }
+  }, [eligibleQuestionCount]);
+
   const questionCols: Column<AdminQuestion>[] = [
     {
       key: "id",
@@ -333,6 +432,26 @@ export function AssessmentsPage() {
       header: "Difficulty",
       render: (q) => <span className="text-xs">{humanizeEnum(q.difficulty)}</span>,
     },
+    {
+      key: "status",
+      header: "Status",
+      render: (q) => (
+        <StatusBadge status={q.is_active ? "active" : "inactive"} />
+      ),
+    },
+    {
+      key: "act",
+      header: "",
+      render: (q) => (
+        <button
+          type="button"
+          onClick={() => openEditQuestion(q)}
+          className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+        >
+          <Edit3 className="w-3 h-3" /> Edit
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -343,7 +462,7 @@ export function AssessmentsPage() {
         subtitle="Practice tests randomize questions without exposing answers prior to submission."
         actions={
           <div className="flex items-center gap-2">
-            {isStaff && students.length > 0 && (
+            {(isStaff || user?.role === "instructor") && students.length > 0 && (
               <select
                 value={selectedStudentId ?? ""}
                 onChange={(e) => {
@@ -363,7 +482,7 @@ export function AssessmentsPage() {
             {isAdmin && tab === "bank" && (
               <button
                 type="button"
-                onClick={() => setQModalOpen(true)}
+                onClick={openCreateQuestion}
                 className={btnPrimary}
               >
                 <Plus className="w-4 h-4" /> Add Question
@@ -373,11 +492,16 @@ export function AssessmentsPage() {
         }
       />
 
-      {isAdmin && (
+      {(isAdmin || canViewCohort) && (
         <Tabs
           tabs={[
             { id: "practice", label: "Practice Tests & Readiness" },
-            { id: "bank", label: "Question Bank (Admin)", count: questions.length || undefined },
+            ...(canViewCohort
+              ? [{ id: "cohort", label: "Real-Test Readiness Cohort", count: cohortRows.length || undefined }]
+              : []),
+            ...(isAdmin
+              ? [{ id: "bank", label: "Question Bank (Admin)", count: questions.length || undefined }]
+              : []),
           ]}
           activeTab={tab}
           onChange={setTab}
@@ -431,13 +555,13 @@ export function AssessmentsPage() {
             </div>
           )}
 
-          {!activeAttempt && (
+          {canStartQuiz && !activeAttempt && (
             <div className="mt-5 border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
               <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Start New Practice Assessment
               </h2>
               <p className="text-[13px] text-[#73706B] mt-1 mb-4">
-                Pass threshold is 70%. Answers and explanations remain hidden until you submit.
+                Configurable school practice quiz (70% pass mark; distinct from official Sarathi/RTO exam sets). Answers remain hidden until submission.
               </p>
               <div className="flex flex-wrap items-end gap-3">
                 <div>
@@ -447,34 +571,64 @@ export function AssessmentsPage() {
                     onChange={(e) => setSelectedCategoryId(e.target.value)}
                     className={inputCls}
                   >
-                    <option value="">All Categories (Mixed)</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
+                    <option value="">
+                      All Categories ({availability?.total_active_questions ?? 0} active)
+                    </option>
+                    {categories.map((c) => {
+                      const catAvail = availability?.by_category.find(
+                        (x) => x.category_id === c.id
+                      )?.active_count;
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {catAvail !== undefined ? ` (${catAvail})` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <div>
                   <label className={labelCls}>Questions</label>
                   <select
+                    disabled={availableCountOptions.length === 0}
                     value={questionCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
                     className={inputCls}
                   >
-                    <option value={5}>5 Questions</option>
-                    <option value={10}>10 Questions</option>
-                    <option value={15}>15 Questions</option>
+                    {availableCountOptions.length === 0 ? (
+                      <option value={0}>No active questions available</option>
+                    ) : (
+                      availableCountOptions.map((cnt) => (
+                        <option key={cnt} value={cnt}>
+                          {cnt} Question{cnt > 1 ? "s" : ""}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
                 <button
                   type="button"
-                  disabled={startingTest || !selectedStudentId}
+                  disabled={
+                    startingTest ||
+                    !selectedStudentId ||
+                    availableCountOptions.length === 0
+                  }
                   onClick={handleStartTest}
                   className={btnPrimary}
                 >
                   {startingTest ? "Generating Quiz..." : "Start Practice Test"}
                 </button>
+              </div>
+              <div className="text-xs text-[#73706B] mt-3">
+                {eligibleQuestionCount > 0 ? (
+                  <span>
+                    {eligibleQuestionCount} active practice question(s) eligible in this category; selectable test lengths are bounded by bank size.
+                  </span>
+                ) : (
+                  <span className="text-[#9E3F2B]">
+                    This category currently has 0 active questions. Choose another category or ask an admin to add questions to the bank.
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -639,6 +793,91 @@ export function AssessmentsPage() {
         </>
       )}
 
+      {tab === "cohort" && canViewCohort && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[#6E6C68]">
+              Identifies learners ready for their real RTO theory (LL) and driving tests across theory pass scores and practical instructor ratings.
+            </div>
+            <select
+              value={cohortReadyOnly}
+              onChange={(e) =>
+                setCohortReadyOnly(e.target.value as "all" | "ready" | "prep")
+              }
+              className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+            >
+              <option value="all">All Active Learners</option>
+              <option value="ready">Ready for Real RTO Driving Test</option>
+              <option value="prep">Still In Preparation</option>
+            </select>
+          </div>
+          <DataTable
+            rows={cohortRows}
+            keyField={(r) => r.student_id}
+            loading={cohortLoading}
+            emptyTitle="No learners matching filter"
+            columns={[
+              {
+                key: "learner",
+                header: "Learner",
+                render: (r) => (
+                  <div>
+                    <div className="font-medium text-[#171717]">
+                      {r.student_name || `Student #${r.student_id}`}
+                    </div>
+                    <div className="text-xs text-[#8A8884]">
+                      {r.student_phone || ""}
+                      {r.licence_status ? ` · ${humanizeEnum(r.licence_status)}` : ""}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "theory",
+                header: "Theory Passed",
+                render: (r) => (
+                  <span className="tabular-nums text-xs">
+                    {r.theory_passed_count} / {r.theory_attempts_count} (Best:{" "}
+                    {r.best_theory_score_percent ? `${r.best_theory_score_percent}%` : "—"})
+                  </span>
+                ),
+              },
+              {
+                key: "practical",
+                header: "Practical Rating",
+                render: (r) => (
+                  <span className="tabular-nums text-xs">
+                    {r.practical_average_rating !== null
+                      ? `${r.practical_average_rating.toFixed(1)} / 5 (${r.practical_evaluations_count})`
+                      : "Pending evals"}
+                  </span>
+                ),
+              },
+              {
+                key: "ll_ready",
+                header: "LL Ready",
+                render: (r) => (
+                  <StatusBadge
+                    status={r.is_ready_for_learners_test ? "passed" : "pending"}
+                    label={r.is_ready_for_learners_test ? "Ready" : "Not Yet"}
+                  />
+                ),
+              },
+              {
+                key: "dl_ready",
+                header: "Driving Test Ready",
+                render: (r) => (
+                  <StatusBadge
+                    status={r.is_ready_for_driving_test ? "passed" : "pending"}
+                    label={r.is_ready_for_driving_test ? "Ready" : "Training"}
+                  />
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+
       {tab === "bank" && isAdmin && (
         <DataTable
           columns={questionCols}
@@ -650,10 +889,17 @@ export function AssessmentsPage() {
 
       <Modal
         open={qModalOpen}
-        onClose={() => setQModalOpen(false)}
-        title="Add Road Sign / Theory Question"
+        onClose={() => {
+          setQModalOpen(false);
+          setEditingQuestion(null);
+        }}
+        title={
+          editingQuestion
+            ? `Edit Question #${editingQuestion.id}`
+            : "Add Road Sign / Theory Question"
+        }
       >
-        <form onSubmit={handleCreateQuestion} className="space-y-3">
+        <form onSubmit={handleSaveQuestion} className="space-y-3">
           {qError && <ErrorAlert message={qError} />}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -759,10 +1005,25 @@ export function AssessmentsPage() {
               className={inputCls}
             />
           </div>
+          {editingQuestion && (
+            <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={qForm.is_active}
+                onChange={(e) =>
+                  setQForm((f) => ({ ...f, is_active: e.target.checked }))
+                }
+              />
+              Question active in practice test pool
+            </label>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setQModalOpen(false)}
+              onClick={() => {
+                setQModalOpen(false);
+                setEditingQuestion(null);
+              }}
               className={btnSecondary}
             >
               Cancel

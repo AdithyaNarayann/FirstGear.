@@ -15,6 +15,7 @@ import { KpiStrip } from "../components/ui/KpiStrip";
 import { DataTable, type Column } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { Modal } from "../components/ui/Modal";
+import { SignaturePadModal } from "../components/common/SignaturePadModal";
 import {
   btnDanger,
   btnPrimary,
@@ -29,6 +30,7 @@ import type {
   Enrollment,
   Instructor,
   Student,
+  StudentKycStatus,
   Vehicle,
 } from "../types/api";
 
@@ -78,14 +80,16 @@ export function DocumentsPage() {
     expiry_date: "",
     notes: "",
   });
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [kycStudentId, setKycStudentId] = useState("");
+  const [kycStatus, setKycStatus] = useState<StudentKycStatus | null>(null);
+  const [uploadKycStatus, setUploadKycStatus] = useState<StudentKycStatus | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  // E-sign modal
-  const [esignOpen, setEsignOpen] = useState(false);
-  const [esignForm, setEsignForm] = useState({
-    enrollment_id: "",
-    signer_name: user?.full_name || "",
-  });
+  // E-sign modal state
+  const [esignPickOpen, setEsignPickOpen] = useState(false);
+  const [esignPadOpen, setEsignPadOpen] = useState(false);
+  const [esignEnrollmentId, setEsignEnrollmentId] = useState<string>("");
 
   // Verify / Reject modal
   const [verifyTarget, setVerifyTarget] = useState<DocumentRecord | null>(null);
@@ -133,13 +137,37 @@ export function DocumentsPage() {
       setVehicles(veh.items);
       setInstructors(inst.items);
       if (st.items.length > 0) {
-        setUploadForm((f) => ({ ...f, owner_id: String(st.items[0].id) }));
+        const firstId = String(st.items[0].id);
+        setUploadForm((f) => ({ ...f, owner_id: firstId }));
+        setKycStudentId(firstId);
       }
       if (en.items.length > 0) {
-        setEsignForm((f) => ({ ...f, enrollment_id: String(en.items[0].id) }));
+        setEsignEnrollmentId(String(en.items[0].id));
       }
     });
   }, [isStaff]);
+
+  useEffect(() => {
+    if (!kycStudentId) {
+      setKycStatus(null);
+      return;
+    }
+    documentsApi
+      .kycStatus(Number(kycStudentId))
+      .then(setKycStatus)
+      .catch(() => setKycStatus(null));
+  }, [kycStudentId, docs.length]);
+
+  useEffect(() => {
+    if (uploadForm.owner_type !== "student" || !uploadForm.owner_id) {
+      setUploadKycStatus(null);
+      return;
+    }
+    documentsApi
+      .kycStatus(Number(uploadForm.owner_id))
+      .then(setUploadKycStatus)
+      .catch(() => setUploadKycStatus(null));
+  }, [uploadForm.owner_type, uploadForm.owner_id, uploadOpen]);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,13 +184,18 @@ export function DocumentsPage() {
       fd.append("document_type", uploadForm.document_type);
       if (uploadForm.expiry_date) fd.append("expiry_date", uploadForm.expiry_date);
       if (uploadForm.notes) fd.append("notes", uploadForm.notes);
+      if (replaceExisting) fd.append("replace_existing", "true");
       fd.append("file", selectedFile);
 
       await documentsApi.upload(fd);
       notify("Document uploaded successfully", "success");
       setUploadOpen(false);
+      setReplaceExisting(false);
       setSelectedFile(null);
       await loadDocs();
+      if (kycStudentId) {
+        documentsApi.kycStatus(Number(kycStudentId)).then(setKycStatus).catch(() => {});
+      }
     } catch (err) {
       setModalError(err instanceof ApiError ? err.detail : "Upload failed");
     } finally {
@@ -170,22 +203,16 @@ export function DocumentsPage() {
     }
   };
 
-  const handleESign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const openESignFlow = () => {
     setModalError(null);
-    try {
-      await documentsApi.esign(
-        Number(esignForm.enrollment_id),
-        esignForm.signer_name
-      );
-      notify("Enrolment form signed and stored", "success");
-      setEsignOpen(false);
-      await loadDocs();
-    } catch (err) {
-      setModalError(err instanceof ApiError ? err.detail : "E-signature failed");
-    } finally {
-      setSaving(false);
+    if (enrollments.length === 1) {
+      setEsignEnrollmentId(String(enrollments[0].id));
+      setEsignPadOpen(true);
+    } else {
+      if (!esignEnrollmentId && enrollments.length > 0) {
+        setEsignEnrollmentId(String(enrollments[0].id));
+      }
+      setEsignPickOpen(true);
     }
   };
 
@@ -256,6 +283,28 @@ export function DocumentsPage() {
           <div className="text-xs text-[#8A8884] font-mono">
             {d.original_filename} · {formatBytes(d.file_size_bytes)}
           </div>
+          {d.signer_name && (
+            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-[#57544F]">
+              <span className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E2DFDA]">
+                Signed by: {d.signer_name}
+              </span>
+              {d.terms_version && (
+                <span className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E2DFDA]">
+                  Terms {d.terms_version}
+                </span>
+              )}
+              {d.signature_channel && (
+                <span className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E2DFDA]">
+                  {humanizeEnum(d.signature_channel)}
+                </span>
+              )}
+              {d.signed_at && (
+                <span className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E2DFDA]">
+                  {formatDateTimeIST(d.signed_at)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       ),
     },
@@ -346,10 +395,7 @@ export function DocumentsPage() {
             {(isStaff || user?.role === "student") && enrollments.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setModalError(null);
-                  setEsignOpen(true);
-                }}
+                onClick={openESignFlow}
                 className={btnSecondary}
               >
                 <FileSignature className="w-4 h-4" /> E-Sign Enrolment
@@ -413,7 +459,67 @@ export function DocumentsPage() {
           <option value="vehicle">Vehicle</option>
           <option value="instructor">Instructor</option>
         </select>
+        {students.length > 0 && (
+          <select
+            value={kycStudentId}
+            onChange={(e) => setKycStudentId(e.target.value)}
+            className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          >
+            <option value="">Check Learner KYC Checklist...</option>
+            {students.map((s) => (
+              <option key={s.id} value={s.id}>
+                KYC Check: {s.full_name} ({s.phone})
+              </option>
+            ))}
+          </select>
+        )}
       </div>
+
+      {kycStatus && (
+        <div className="mb-4 rounded-[8px] border border-[#EAE8E4] bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="text-[13px] font-semibold text-[#171717]">
+              Document Reuse & KYC Readiness — {kycStatus.student_name}
+            </div>
+            <StatusBadge
+              status={kycStatus.ready_for_enrolment_kyc ? "verified" : "pending"}
+              label={
+                kycStatus.ready_for_enrolment_kyc
+                  ? "Core KYC Valid & Reusable"
+                  : "KYC Collection Needed"
+              }
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            {kycStatus.slots.map((slot) => (
+              <div
+                key={slot.document_type}
+                className={`rounded-[6px] border px-2.5 py-2 text-xs ${
+                  slot.status === "valid"
+                    ? "border-[#CDE2D4] bg-[#F3FAF5]"
+                    : slot.status === "pending"
+                    ? "border-[#E6D6B5] bg-[#FFFBEB]"
+                    : "border-[#EAE8E4] bg-[#FAF9F7]"
+                }`}
+              >
+                <div className="font-medium text-[#171717] truncate">{slot.label}</div>
+                <div className="mt-1 flex items-center justify-between gap-1">
+                  <span className="text-[11px] uppercase tracking-wide text-[#57544F]">
+                    {slot.status === "valid"
+                      ? "Valid (Reuse)"
+                      : humanizeEnum(slot.status)}
+                  </span>
+                  {slot.document_id && (
+                    <span className="font-mono text-[11px] text-[#8A8884]">
+                      #{slot.document_id}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4">
@@ -507,9 +613,10 @@ export function DocumentsPage() {
               <label className={labelCls}>Document Type *</label>
               <select
                 value={uploadForm.document_type}
-                onChange={(e) =>
-                  setUploadForm((f) => ({ ...f, document_type: e.target.value }))
-                }
+                onChange={(e) => {
+                  setUploadForm((f) => ({ ...f, document_type: e.target.value }));
+                  setReplaceExisting(false);
+                }}
                 className={inputCls}
               >
                 {DOC_TYPES.map((t) => (
@@ -531,6 +638,30 @@ export function DocumentsPage() {
               />
             </div>
           </div>
+
+          {(() => {
+            if (uploadForm.owner_type !== "student" || !uploadKycStatus) return null;
+            const slot = uploadKycStatus.slots.find(
+              (s) => s.document_type === uploadForm.document_type
+            );
+            if (!slot || slot.status !== "valid") return null;
+            return (
+              <div className="rounded-[6px] border border-[#CDE2D4] bg-[#F3FAF5] p-3 text-xs text-[#2F6B45] space-y-2">
+                <div>
+                  Valid verified {slot.label} (Document #{slot.document_id}
+                  {slot.expiry_date ? `, expires ${formatDateIST(slot.expiry_date)}` : ""}) is already available for reuse — no need to re-collect it from the learner.
+                </div>
+                <label className="flex items-center gap-2 text-[#171717] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={replaceExisting}
+                    onChange={(e) => setReplaceExisting(e.target.checked)}
+                  />
+                  Replace existing verified document anyway
+                </label>
+              </div>
+            );
+          })()}
 
           <div>
             <label className={labelCls}>File *</label>
@@ -569,22 +700,19 @@ export function DocumentsPage() {
         </form>
       </Modal>
 
-      {/* E-Sign Modal */}
+      {/* Enrolment Selector Modal for Canvas E-Sign */}
       <Modal
-        open={esignOpen}
-        onClose={() => setEsignOpen(false)}
-        title="E-Sign Enrolment Agreement"
+        open={esignPickOpen}
+        onClose={() => setEsignPickOpen(false)}
+        title="Select Enrolment to Sign"
       >
-        <form onSubmit={handleESign} className="space-y-3">
-          {modalError && <ErrorAlert message={modalError} />}
+        <div className="space-y-3">
           <div>
             <label className={labelCls}>Enrolment *</label>
             <select
               required
-              value={esignForm.enrollment_id}
-              onChange={(e) =>
-                setEsignForm((f) => ({ ...f, enrollment_id: e.target.value }))
-              }
+              value={esignEnrollmentId}
+              onChange={(e) => setEsignEnrollmentId(e.target.value)}
               className={inputCls}
             >
               {enrollments.map((en) => (
@@ -594,34 +722,45 @@ export function DocumentsPage() {
               ))}
             </select>
           </div>
-          <div>
-            <label className={labelCls}>Full Signer Name *</label>
-            <input
-              required
-              value={esignForm.signer_name}
-              onChange={(e) =>
-                setEsignForm((f) => ({ ...f, signer_name: e.target.value }))
-              }
-              className={inputCls}
-            />
-          </div>
-          <p className="text-xs text-[#8A8884] bg-[#FAF9F7] p-2.5 rounded-[4px] border border-[#EAE8E4]">
-            By signing, the learner confirms FirstGear Driving School terms, 3-hour cancellation credit policy, and Pune RTO safety guidelines.
-          </p>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setEsignOpen(false)}
+              onClick={() => setEsignPickOpen(false)}
               className={btnSecondary}
             >
               Cancel
             </button>
-            <button type="submit" disabled={saving} className={btnPrimary}>
-              {saving ? "Signing..." : "Confirm E-Signature"}
+            <button
+              type="button"
+              disabled={!esignEnrollmentId}
+              onClick={() => {
+                setEsignPickOpen(false);
+                setEsignPadOpen(true);
+              }}
+              className={btnPrimary}
+            >
+              Open Signature Pad
             </button>
           </div>
-        </form>
+        </div>
       </Modal>
+
+      <SignaturePadModal
+        open={esignPadOpen}
+        enrollmentId={esignEnrollmentId ? Number(esignEnrollmentId) : null}
+        isStaffKiosk={isStaff}
+        defaultSignerName={
+          enrollments.find((x) => String(x.id) === esignEnrollmentId)
+            ?.student_name ||
+          user?.full_name ||
+          ""
+        }
+        onClose={() => setEsignPadOpen(false)}
+        onSigned={() => {
+          notify("Enrolment form signed and stored", "success");
+          void loadDocs();
+        }}
+      />
 
       {/* Verify/Reject Modal */}
       <Modal

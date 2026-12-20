@@ -12,9 +12,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
+  Edit3,
+  FileSignature,
   GraduationCap,
   Plus,
+  Share2,
   Shield,
+  Sparkles,
   TrendingUp,
   Users,
   Wallet,
@@ -25,6 +30,7 @@ import { ApiError } from "../api/client";
 import {
   analyticsApi,
   assessmentsApi,
+  coursesApi,
   enrollmentsApi,
   enquiriesApi,
   financeApi,
@@ -37,10 +43,13 @@ import {
   studentsApi,
 } from "../api/services";
 import type {
+  CourseOffer,
   CourseReview,
   CreditBalance,
   EnquiryMetrics,
   Enrollment,
+  GenderPreference,
+  GuardianLink,
   Invoice,
   Lead,
   LessonBooking,
@@ -66,11 +75,14 @@ import { KpiStrip } from "../components/ui/KpiStrip";
 import { Tabs } from "../components/ui/Tabs";
 import { DataTable } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
+import { Modal } from "../components/ui/Modal";
+import { SignaturePadModal } from "../components/common/SignaturePadModal";
 import {
   ErrorAlert,
   btnPrimary,
   btnSecondary,
   inputCls,
+  labelCls,
 } from "../components/ui/FormControls";
 
 function shiftDateISO(iso: string, deltaDays: number): string {
@@ -374,6 +386,7 @@ function LessonTrendChart({
  * ========================================================================== */
 function AdminOwnerOverview() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const [tab, setTab] = useState("overview");
   const [selectedDate, setSelectedDate] = useState(todayLocalISO());
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "custom">(
@@ -383,6 +396,14 @@ function AdminOwnerOverview() {
   const [endDate, setEndDate] = useState("");
 
   const [data, setData] = useState<OwnerDashboardData | null>(null);
+  const [incomeWindows, setIncomeWindows] = useState<{
+    dailyCash: string;
+    dailyBilled: string;
+    weeklyCash: string;
+    weeklyBilled: string;
+    monthlyCash: string;
+    monthlyBilled: string;
+  } | null>(null);
   const [bookings, setBookings] = useState<LessonBooking[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -436,6 +457,9 @@ function AdminOwnerOverview() {
         vehList,
         notifRes,
         leadRes,
+        dDash,
+        wDash,
+        mDash,
       ] = await Promise.all([
         analyticsApi.dashboard(params),
         analyticsApi.instructors(
@@ -450,10 +474,18 @@ function AdminOwnerOverview() {
         ),
         fleetApi.expiryAlerts(30),
         licensingApi.expiringAlerts(30),
-        schedulingApi.listBookings({ page: 1, page_size: 50 }),
+        schedulingApi.listBookings({
+          start_date: shiftDateISO(selectedDate, -6),
+          end_date: shiftDateISO(selectedDate, 1),
+          page: 1,
+          page_size: 200,
+        }),
         fleetApi.listVehicles({ active_only: true, page_size: 50 }),
         notificationsApi.list({ page: 1, page_size: 8 }),
         enquiriesApi.list({ page: 1, page_size: 6 }),
+        analyticsApi.dashboard({ period: "daily" }).catch(() => null),
+        analyticsApi.dashboard({ period: "weekly" }).catch(() => null),
+        analyticsApi.dashboard({ period: "monthly" }).catch(() => null),
       ]);
       setData(dash);
       setInstRows(insts);
@@ -464,6 +496,14 @@ function AdminOwnerOverview() {
       setVehicles(vehList.items);
       setNotifications(notifRes.items);
       setLeads(leadRes.items);
+      setIncomeWindows({
+        dailyCash: dDash?.financials.net_cash_collected_in_period ?? "0",
+        dailyBilled: dDash?.financials.total_billed ?? "0",
+        weeklyCash: wDash?.financials.net_cash_collected_in_period ?? "0",
+        weeklyBilled: wDash?.financials.total_billed ?? "0",
+        monthlyCash: mDash?.financials.net_cash_collected_in_period ?? "0",
+        monthlyBilled: mDash?.financials.total_billed ?? "0",
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to load admin overview");
     } finally {
@@ -473,7 +513,7 @@ function AdminOwnerOverview() {
 
   useEffect(() => {
     void load();
-  }, [period]);
+  }, [period, selectedDate]);
 
   const dayBookings = useMemo(
     () =>
@@ -591,6 +631,47 @@ function AdminOwnerOverview() {
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={async () => {
+                if (!data) return;
+                const summary = [
+                  `FirstGear Driving School Report (${data.start_date} to ${data.end_date})`,
+                  `Today Net Collected: ${formatINR(incomeWindows?.dailyCash ?? "0")} | Week: ${formatINR(incomeWindows?.weeklyCash ?? "0")} | Month: ${formatINR(incomeWindows?.monthlyCash ?? "0")}`,
+                  `Period Net Cash: ${formatINR(data.financials.net_cash_collected_in_period)} | Billed Total: ${formatINR(data.financials.total_billed)}`,
+                  `School Fees: ${formatINR(data.financials.billed_school_service_fees)} | GST: ${formatINR(data.financials.billed_gst_tax)} | Govt RTO Fees: ${formatINR(data.financials.billed_govt_rto_fees)}`,
+                  `Extra Lessons: ${formatINR(data.financials.extra_lesson_revenue_billed)} | Licence Services: ${formatINR(data.financials.licence_service_revenue_billed)} | Refresher: ${formatINR(data.financials.refresher_lesson_revenue_billed)}`,
+                  `Outstanding Receivables: ${formatINR(data.financials.outstanding_receivables_total)}`,
+                  `Enquiry Conversion: ${data.enquiries.conversion_rate_percent}% | First-Attempt RTO Pass Rate: ${data.licensing.first_attempt_pass_rate_percent}%`,
+                ].join("\n");
+                try {
+                  await navigator.clipboard.writeText(summary);
+                  notify("Owner report summary copied for sharing");
+                } catch {
+                  notify("Report summary prepared — export CSV for full records", "info");
+                }
+              }}
+              className={btnSecondary}
+            >
+              <Share2 className="w-4 h-4" /> Share Summary
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const exportParams =
+                  period === "custom" && startDate && endDate
+                    ? { period, start_date: startDate, end_date: endDate }
+                    : { period };
+                void analyticsApi.exportCsv(exportParams).catch((err) =>
+                  setError(
+                    err instanceof ApiError ? err.detail : "Analytics export failed"
+                  )
+                );
+              }}
+              className={btnSecondary}
+            >
+              <Download className="w-4 h-4" /> Export CSV
+            </button>
           </div>
         </div>
 
@@ -981,6 +1062,44 @@ function AdminOwnerOverview() {
       {/* FINANCIALS & GST TAB */}
       {data && tab === "financials" && (
         <div className="space-y-6 fg-animate-fade">
+          {incomeWindows && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-4">
+                <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                  Today&apos;s Income (Collected)
+                </div>
+                <div className="text-[22px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {formatINR(incomeWindows.dailyCash)}
+                </div>
+                <div className="text-[12px] text-[#73706B] mt-0.5 tabular-nums">
+                  Billed today: {formatINR(incomeWindows.dailyBilled)}
+                </div>
+              </div>
+              <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-4">
+                <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                  This Week&apos;s Income (Collected)
+                </div>
+                <div className="text-[22px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {formatINR(incomeWindows.weeklyCash)}
+                </div>
+                <div className="text-[12px] text-[#73706B] mt-0.5 tabular-nums">
+                  Billed last 7d: {formatINR(incomeWindows.weeklyBilled)}
+                </div>
+              </div>
+              <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-4">
+                <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                  This Month&apos;s Income (Collected)
+                </div>
+                <div className="text-[22px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {formatINR(incomeWindows.monthlyCash)}
+                </div>
+                <div className="text-[12px] text-[#73706B] mt-0.5 tabular-nums">
+                  Billed this month: {formatINR(incomeWindows.monthlyBilled)}
+                </div>
+              </div>
+            </div>
+          )}
+
           <KpiStrip
             items={[
               {
@@ -1042,6 +1161,26 @@ function AdminOwnerOverview() {
                   <dd className="font-semibold tabular-nums">
                     {formatINR(data.financials.total_billed)}
                   </dd>
+                </div>
+                <div className="border-t border-[#F0EDE8] pt-2.5 space-y-1.5 text-[12.5px]">
+                  <div className="flex justify-between text-[#6E6C68]">
+                    <span>Extra Lesson Revenue Billed</span>
+                    <span className="font-medium text-[#171717] tabular-nums">
+                      {formatINR(data.financials.extra_lesson_revenue_billed)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#6E6C68]">
+                    <span>Licence Assistance Revenue Billed</span>
+                    <span className="font-medium text-[#171717] tabular-nums">
+                      {formatINR(data.financials.licence_service_revenue_billed)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#6E6C68]">
+                    <span>Refresher Lesson Revenue Billed</span>
+                    <span className="font-medium text-[#171717] tabular-nums">
+                      {formatINR(data.financials.refresher_lesson_revenue_billed)}
+                    </span>
+                  </div>
                 </div>
               </dl>
             </div>
@@ -1400,8 +1539,13 @@ function ReceptionOverview() {
   useEffect(() => {
     Promise.all([
       enquiriesApi.metrics(),
-      studentsApi.list({ page: 1, page_size: 1 }),
-      schedulingApi.listBookings({ page: 1, page_size: 50 }),
+      studentsApi.list({ page: 1, page_size: 20 }),
+      schedulingApi.listBookings({
+        start_date: shiftDateISO(selectedDate, -6),
+        end_date: shiftDateISO(selectedDate, 1),
+        page: 1,
+        page_size: 200,
+      }),
       fleetApi.listVehicles({ active_only: true, page_size: 50 }),
       enquiriesApi.list({ page: 1, page_size: 6 }),
       notificationsApi.list({ page: 1, page_size: 6 }),
@@ -1415,7 +1559,7 @@ function ReceptionOverview() {
         setNotifications(notif.items);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedDate]);
 
   const dayBookings = useMemo(
     () =>
@@ -1921,29 +2065,44 @@ function StudentOverview() {
   const [readiness, setReadiness] = useState<ReadinessAssessment | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [reviews, setReviews] = useState<CourseReview[]>([]);
+  const [offers, setOffers] = useState<CourseOffer[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
+  const [signEnrollmentId, setSignEnrollmentId] = useState<number | null>(null);
+  const [selfEditOpen, setSelfEditOpen] = useState(false);
+  const [selfEditErr, setSelfEditErr] = useState<string | null>(null);
+  const [selfForm, setSelfForm] = useState({
+    phone: "",
+    address: "",
+    pickup_address: "",
+    requires_pickup: false,
+    preferred_instructor_gender: "any" as GenderPreference,
+    emergency_contact_name: "",
+    emergency_contact_phone: "",
+  });
   const [loading, setLoading] = useState(true);
 
   const loadAll = async () => {
     setLoading(true);
     try {
-      const sList = await studentsApi.list({ page: 1, page_size: 1 });
+      const sList = await studentsApi.list({ page: 1, page_size: 20 });
       const stu = sList.items[0] || null;
       setStudent(stu);
       if (stu) {
-        const [enrs, bkgs, rdy, invs, revs] = await Promise.all([
+        const [enrs, bkgs, rdy, invs, revs, ofs] = await Promise.all([
           enrollmentsApi.list({ student_id: stu.id }),
           schedulingApi.listBookings({ student_id: stu.id, page: 1, page_size: 10 }),
           assessmentsApi.getReadiness(stu.id),
           financeApi.listInvoices({ student_id: stu.id }),
           lessonsApi.listReviews(stu.id),
+          coursesApi.listOffers({ student_id: stu.id }).catch(() => [] as CourseOffer[]),
         ]);
         setEnrollments(enrs.items);
         setBookings(bkgs.items);
         setReadiness(rdy);
         setInvoices(invs.items);
         setReviews(revs);
+        setOffers(ofs);
         const activeEnr =
           enrs.items.find((e) => e.status === "active") || enrs.items[0];
         if (activeEnr) {
@@ -1969,6 +2128,64 @@ function StudentOverview() {
   );
 
   const pendingReview = reviews.find((r) => r.status === "requested");
+  const activeOffer = offers.find((o) => o.status === "offered");
+
+  const openSelfEdit = () => {
+    if (!student) return;
+    setSelfEditErr(null);
+    setSelfForm({
+      phone: student.phone,
+      address: student.address || "",
+      pickup_address: student.pickup_address || "",
+      requires_pickup: student.requires_pickup,
+      preferred_instructor_gender: student.preferred_instructor_gender,
+      emergency_contact_name: student.emergency_contact_name || "",
+      emergency_contact_phone: student.emergency_contact_phone || "",
+    });
+    setSelfEditOpen(true);
+  };
+
+  const handleSaveSelfEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSelfEditErr(null);
+    try {
+      await studentsApi.updateSelf({
+        phone: selfForm.phone.trim(),
+        address: selfForm.address.trim() || null,
+        pickup_address: selfForm.pickup_address.trim() || null,
+        requires_pickup: selfForm.requires_pickup,
+        preferred_instructor_gender: selfForm.preferred_instructor_gender,
+        emergency_contact_name: selfForm.emergency_contact_name.trim() || null,
+        emergency_contact_phone: selfForm.emergency_contact_phone.trim() || null,
+      });
+      notify("Contact and pickup preferences updated");
+      setSelfEditOpen(false);
+      void loadAll();
+    } catch (err) {
+      setSelfEditErr(
+        err instanceof ApiError ? err.detail : "Could not update profile"
+      );
+    }
+  };
+
+  const handleRespondOffer = async (offer: CourseOffer, accept: boolean, createEnrolment = false) => {
+    try {
+      await coursesApi.respondOffer(offer.id, {
+        accept,
+        create_enrollment_consent: createEnrolment,
+      });
+      notify(
+        accept
+          ? createEnrolment
+            ? "Course offer accepted & pending enrolment created"
+            : "Course offer accepted — reception will confirm payment details"
+          : "Course offer declined"
+      );
+      void loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Offer response failed", "error");
+    }
+  };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1994,6 +2211,15 @@ function StudentOverview() {
         subtitle="Track your driving lessons, credits, theory readiness, and licence milestones"
         actions={
           <>
+            {student && (
+              <button
+                type="button"
+                onClick={openSelfEdit}
+                className={btnSecondary}
+              >
+                <Edit3 className="w-3.5 h-3.5" /> Edit Contact & Pickup
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate("/assessments")}
@@ -2050,6 +2276,49 @@ function StudentOverview() {
               },
             ]}
           />
+
+          {activeOffer && (
+            <div className="rounded-[8px] border border-[#D9D2E3] bg-[#FAF8FC] p-4 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-[#5D4970] mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-sm font-semibold text-[#171717]">
+                    Recommended Next Course: {activeOffer.recommended_course_name}
+                    {activeOffer.recommended_course_price
+                      ? ` (${formatINR(activeOffer.recommended_course_price)})`
+                      : ""}
+                  </div>
+                  <p className="text-xs text-[#57544F] mt-0.5">
+                    {activeOffer.offer_message ||
+                      "Congratulations on passing your driving test! Interested in continuing with a Refresher or advanced course?"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleRespondOffer(activeOffer, true, false)}
+                  className={btnSecondary}
+                >
+                  Express Interest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRespondOffer(activeOffer, true, true)}
+                  className={btnPrimary}
+                >
+                  Accept & Enrol
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRespondOffer(activeOffer, false, false)}
+                  className={btnSecondary}
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
 
           {pendingReview && (
             <form
@@ -2145,7 +2414,7 @@ function StudentOverview() {
               {enrollments.map((e) => (
                 <div
                   key={e.id}
-                  className="text-[13px] border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex justify-between items-center"
+                  className="text-[13px] border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex justify-between items-center gap-2"
                 >
                   <div>
                     <div className="font-medium text-[#171717]">
@@ -2153,7 +2422,16 @@ function StudentOverview() {
                     </div>
                     <div className="text-[12px] text-[#73706B]">{e.enrollment_number}</div>
                   </div>
-                  <StatusBadge status={e.status} />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSignEnrollmentId(e.id)}
+                      className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                    >
+                      <FileSignature className="w-3 h-3" /> Sign Form
+                    </button>
+                    <StatusBadge status={e.status} />
+                  </div>
                 </div>
               ))}
               {readiness && (
@@ -2192,6 +2470,133 @@ function StudentOverview() {
           </div>
         </>
       )}
+
+      <Modal
+        open={selfEditOpen}
+        onClose={() => setSelfEditOpen(false)}
+        title="Update Contact & Pickup Preferences"
+        maxWidth="max-w-lg"
+      >
+        <ErrorAlert message={selfEditErr} />
+        <form onSubmit={handleSaveSelfEdit} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Phone *</label>
+              <input
+                type="text"
+                required
+                value={selfForm.phone}
+                onChange={(e) =>
+                  setSelfForm({ ...selfForm, phone: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Preferred Instructor</label>
+              <select
+                value={selfForm.preferred_instructor_gender}
+                onChange={(e) =>
+                  setSelfForm({
+                    ...selfForm,
+                    preferred_instructor_gender: e.target
+                      .value as GenderPreference,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="any">Any Instructor</option>
+                <option value="female">Woman Instructor Preferred</option>
+                <option value="male">Male Instructor Preferred</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Residential Address</label>
+              <input
+                type="text"
+                value={selfForm.address}
+                onChange={(e) =>
+                  setSelfForm({ ...selfForm, address: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Pickup Address</label>
+              <input
+                type="text"
+                value={selfForm.pickup_address}
+                onChange={(e) =>
+                  setSelfForm({ ...selfForm, pickup_address: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Emergency Contact Name</label>
+              <input
+                type="text"
+                value={selfForm.emergency_contact_name}
+                onChange={(e) =>
+                  setSelfForm({
+                    ...selfForm,
+                    emergency_contact_name: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Emergency Contact Phone</label>
+              <input
+                type="text"
+                value={selfForm.emergency_contact_phone}
+                onChange={(e) =>
+                  setSelfForm({
+                    ...selfForm,
+                    emergency_contact_phone: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={selfForm.requires_pickup}
+              onChange={(e) =>
+                setSelfForm({ ...selfForm, requires_pickup: e.target.checked })
+              }
+            />
+            Request home pickup for driving lessons when eligible
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSelfEditOpen(false)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Save Preferences
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <SignaturePadModal
+        open={Boolean(signEnrollmentId)}
+        enrollmentId={signEnrollmentId}
+        isStaffKiosk={false}
+        defaultSignerName={student?.full_name || ""}
+        onClose={() => setSignEnrollmentId(null)}
+        onSigned={() => {
+          notify("Enrolment agreement signed and recorded");
+          void loadAll();
+        }}
+      />
     </div>
   );
 }
@@ -2200,9 +2605,11 @@ function StudentOverview() {
  * 5. PARENT PROGRESS VIEW
  * ========================================================================== */
 function ParentOverview() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [children, setChildren] = useState<Student[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [guardianLink, setGuardianLink] = useState<GuardianLink | null>(null);
   const [progress, setProgress] = useState<StudentProgressReport | null>(null);
   const [progressDenied, setProgressDenied] = useState<string | null>(null);
   const [bookings, setBookings] = useState<LessonBooking[]>([]);
@@ -2225,6 +2632,7 @@ function ParentOverview() {
     if (!selectedId) return;
     setProgress(null);
     setProgressDenied(null);
+    setGuardianLink(null);
 
     Promise.allSettled([
       lessonsApi.studentProgress(selectedId),
@@ -2232,7 +2640,13 @@ function ParentOverview() {
       enrollmentsApi.list({ student_id: selectedId }),
       financeApi.listInvoices({ student_id: selectedId }),
       licensingApi.listCases(selectedId),
-    ]).then(async ([progRes, bkgRes, enrRes, invRes, licRes]) => {
+      studentsApi.listGuardians(selectedId),
+    ]).then(async ([progRes, bkgRes, enrRes, invRes, licRes, guardRes]) => {
+      if (guardRes.status === "fulfilled") {
+        const mine =
+          guardRes.value.find((g) => g.user_id === user?.id) || null;
+        setGuardianLink(mine);
+      }
       if (progRes.status === "fulfilled") {
         setProgress(progRes.value);
       } else {
@@ -2259,9 +2673,11 @@ function ParentOverview() {
         setCredits([]);
       }
     });
-  }, [selectedId]);
+  }, [selectedId, user?.id]);
 
   const activeChild = children.find((c) => c.id === selectedId) || null;
+  const canViewPayments = guardianLink ? guardianLink.can_view_payments : true;
+  const canViewBookings = guardianLink ? guardianLink.can_view_bookings : true;
   const remainingCredits = credits
     .filter((c) => c.component_type === "driving_lesson")
     .reduce((sum, c) => sum + c.balance, 0);
@@ -2329,9 +2745,9 @@ function ParentOverview() {
               },
               {
                 label: "Outstanding Fees",
-                value: formatINR(outstanding),
+                value: canViewPayments ? formatINR(outstanding) : "Restricted",
                 icon: <Wallet className="w-4 h-4" />,
-                onClick: () => navigate("/finance"),
+                onClick: canViewPayments ? () => navigate("/finance") : undefined,
               },
             ]}
           />
@@ -2397,7 +2813,17 @@ function ParentOverview() {
               <DataTable
                 rows={bookings}
                 keyField={(b) => b.id}
-                onRowClick={() => navigate("/scheduling")}
+                emptyTitle={
+                  canViewBookings
+                    ? "No lessons scheduled yet"
+                    : "Booking visibility restricted"
+                }
+                emptySubtitle={
+                  canViewBookings
+                    ? "Scheduled and completed driving lessons appear here."
+                    : "Permission to view lesson bookings is disabled for this guardian."
+                }
+                onRowClick={canViewBookings ? () => navigate("/scheduling") : undefined}
                 columns={[
                   {
                     key: "when",

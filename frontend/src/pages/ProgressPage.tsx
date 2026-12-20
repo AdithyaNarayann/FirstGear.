@@ -42,6 +42,7 @@ export function ProgressPage() {
 
   const isParent = user?.role === "parent";
   const isStudent = user?.role === "student";
+  const isInstructor = user?.role === "instructor";
 
   useEffect(() => {
     let active = true;
@@ -90,7 +91,7 @@ export function ProgressPage() {
       }
     }
 
-    if (!isParent) {
+    if (!isParent && !isInstructor) {
       try {
         const rev = await lessonsApi.listReviews(studentId);
         setReviews(rev);
@@ -153,6 +154,31 @@ export function ProgressPage() {
       render: (r) => (
         <span className="tabular-nums font-medium">{r.latest_rating} / 5</span>
       ),
+    },
+    {
+      key: "trend",
+      header: "Progression",
+      render: (r) => {
+        const delta =
+          r.improvement_delta !== undefined
+            ? r.improvement_delta
+            : r.first_rating !== undefined
+            ? r.latest_rating - r.first_rating
+            : 0;
+        const first = r.first_rating ?? r.latest_rating;
+        return (
+          <span className="tabular-nums text-xs">
+            {first}/5 → {r.latest_rating}/5{" "}
+            {delta > 0 ? (
+              <strong className="text-[#2F6B45]">(+{delta})</strong>
+            ) : delta < 0 ? (
+              <strong className="text-[#9E3F2B]">({delta})</strong>
+            ) : (
+              <span className="text-[#8A8884]">(steady)</span>
+            )}
+          </span>
+        );
+      },
     },
     {
       key: "average",
@@ -339,10 +365,15 @@ export function ProgressPage() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F0EDE8]">
                         <div className="text-sm font-medium text-[#171717]">
-                          Booking #{ev.booking_id} — Overall Rating:{" "}
+                          {ev.booking_number || `Booking #${ev.booking_id}`} — Overall Rating:{" "}
                           <span className="text-[#B5503A]">
                             {ev.overall_rating}/5
                           </span>
+                          {ev.instructor_name && (
+                            <span className="text-xs font-normal text-[#6E6C68] ml-2">
+                              by {ev.instructor_name}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-[#8A8884]">
                           Recorded {formatDateTimeIST(ev.recorded_at)}

@@ -97,7 +97,13 @@ export function App() {
                 path="/progress"
                 element={
                   <ProtectedRoute
-                    allowedRoles={["admin", "receptionist", "student", "parent"]}
+                    allowedRoles={[
+                      "admin",
+                      "receptionist",
+                      "instructor",
+                      "student",
+                      "parent",
+                    ]}
                   >
                     <ProgressPage />
                   </ProtectedRoute>
@@ -107,7 +113,7 @@ export function App() {
                 path="/assessments"
                 element={
                   <ProtectedRoute
-                    allowedRoles={["admin", "receptionist", "student"]}
+                    allowedRoles={["admin", "receptionist", "instructor", "student"]}
                   >
                     <AssessmentsPage />
                   </ProtectedRoute>

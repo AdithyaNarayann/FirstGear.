@@ -4,12 +4,16 @@ import {
   ArrowLeft,
   BookPlus,
   Download,
+  Edit3,
   FileSignature,
+  Link2Off,
+  Search,
   Shield,
   UserPlus,
 } from "lucide-react";
 import { ApiError } from "../api/client";
 import {
+  authApi,
   coursesApi,
   documentsApi,
   enrollmentsApi,
@@ -18,13 +22,17 @@ import {
   usersApi,
 } from "../api/services";
 import type {
+  AccountCandidate,
   Course,
+  GenderPreference,
   GuardianLink,
   GuardianRelationship,
   Student,
   StudentEligibility,
+  StudentLicenceStatus,
   StudentProgressReport,
 } from "../types/api";
+import { SignaturePadModal } from "../components/common/SignaturePadModal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
@@ -137,11 +145,36 @@ export function StudentDetailPage() {
     is_primary: false,
     can_view_progress: true,
     can_receive_notifications: true,
+    can_view_payments: false,
+    can_view_bookings: true,
+    can_view_documents: false,
   });
 
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountPassword, setAccountPassword] = useState("");
+  const [candidateQuery, setCandidateQuery] = useState("");
+  const [candidates, setCandidates] = useState<AccountCandidate[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null);
   const [existingUserId, setExistingUserId] = useState("");
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    full_name: "",
+    phone: "",
+    email: "",
+    date_of_birth: "",
+    address: "",
+    pickup_address: "",
+    requires_pickup: false,
+    has_learner_license: false,
+    licence_status: "none" as StudentLicenceStatus,
+    preferred_instructor_gender: "any" as GenderPreference,
+    emergency_contact_name: "",
+    emergency_contact_phone: "",
+    is_active: true,
+  });
+  const [signEnrollmentId, setSignEnrollmentId] = useState<number | null>(null);
   const [modalErr, setModalErr] = useState<string | null>(null);
 
   const isStaff = user?.role === "admin" || user?.role === "receptionist";
@@ -211,6 +244,9 @@ export function StudentDetailPage() {
         is_primary: gForm.is_primary,
         can_view_progress: gForm.can_view_progress,
         can_receive_notifications: gForm.can_receive_notifications,
+        can_view_payments: gForm.can_view_payments,
+        can_view_bookings: gForm.can_view_bookings,
+        can_view_documents: gForm.can_view_documents,
       });
       notify("Guardian linked");
       setGuardianOpen(false);
@@ -222,25 +258,63 @@ export function StudentDetailPage() {
     }
   };
 
+  const loadAccountCandidates = async (search: string) => {
+    setLoadingCandidates(true);
+    try {
+      const list = await studentsApi.accountCandidates(search.trim() || undefined);
+      setCandidates(list);
+    } catch {
+      setCandidates([]);
+    } finally {
+      setLoadingCandidates(false);
+    }
+  };
+
+  const openLinkAccountModal = () => {
+    setModalErr(null);
+    setSelectedCandidateId(null);
+    setExistingUserId("");
+    setAccountPassword("");
+    const initSearch = student?.email || student?.full_name || "";
+    setCandidateQuery(initSearch);
+    setAccountOpen(true);
+    void loadAccountCandidates(initSearch);
+  };
+
   const handleCreateAndLinkAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!student) return;
     setModalErr(null);
     try {
-      let uid = existingUserId ? Number(existingUserId) : 0;
+      let uid = selectedCandidateId || (existingUserId ? Number(existingUserId) : 0);
       if (!uid) {
         if (!student.email) {
-          setModalErr("Student email must be set before creating a login account");
+          setModalErr("Select an existing student login account or set the student's email first.");
           return;
         }
-        const createdUser = await usersApi.create({
-          email: student.email,
-          password: accountPassword,
-          role: "student",
-          full_name: student.full_name,
-          phone: student.phone,
-        });
-        uid = createdUser.id;
+        if (accountPassword.length < 8) {
+          setModalErr("Provide an initial password (min 8 chars) to provision a new login.");
+          return;
+        }
+        if (isAdmin) {
+          const createdUser = await usersApi.create({
+            email: student.email,
+            password: accountPassword,
+            role: "student",
+            full_name: student.full_name,
+            phone: student.phone,
+          });
+          uid = createdUser.id;
+        } else {
+          const createdUser = await authApi.register({
+            email: student.email,
+            password: accountPassword,
+            role: "student",
+            full_name: student.full_name,
+            phone: student.phone,
+          });
+          uid = createdUser.id;
+        }
       }
       await studentsApi.linkAccount(student.id, uid);
       notify("Student login account linked");
@@ -253,10 +327,81 @@ export function StudentDetailPage() {
     }
   };
 
-  const handleToggleGuardianProgress = async (g: GuardianLink) => {
+  const handleUnlinkAccount = async () => {
+    if (!student) return;
+    try {
+      await studentsApi.unlinkAccount(student.id);
+      notify("Student portal login unlinked");
+      loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.detail : "Failed to unlink login", "error");
+    }
+  };
+
+  const openEditProfile = () => {
+    if (!student) return;
+    setModalErr(null);
+    setEditForm({
+      full_name: student.full_name,
+      phone: student.phone,
+      email: student.email || "",
+      date_of_birth: student.date_of_birth || "",
+      address: student.address || "",
+      pickup_address: student.pickup_address || "",
+      requires_pickup: student.requires_pickup,
+      has_learner_license: student.has_learner_license,
+      licence_status: student.licence_status,
+      preferred_instructor_gender: student.preferred_instructor_gender,
+      emergency_contact_name: student.emergency_contact_name || "",
+      emergency_contact_phone: student.emergency_contact_phone || "",
+      is_active: student.is_active,
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!student) return;
+    setModalErr(null);
+    try {
+      const payload: Record<string, unknown> = {
+        full_name: editForm.full_name.trim(),
+        phone: editForm.phone.trim(),
+        requires_pickup: editForm.requires_pickup,
+        has_learner_license: editForm.has_learner_license,
+        licence_status: editForm.licence_status,
+        preferred_instructor_gender: editForm.preferred_instructor_gender,
+        is_active: editForm.is_active,
+        address: editForm.address.trim() || null,
+        pickup_address: editForm.pickup_address.trim() || null,
+        emergency_contact_name: editForm.emergency_contact_name.trim() || null,
+        emergency_contact_phone: editForm.emergency_contact_phone.trim() || null,
+      };
+      if (editForm.email.trim()) payload.email = editForm.email.trim();
+      if (editForm.date_of_birth) payload.date_of_birth = editForm.date_of_birth;
+      await studentsApi.update(student.id, payload);
+      notify("Student profile updated");
+      setEditOpen(false);
+      loadAll();
+    } catch (err) {
+      setModalErr(
+        err instanceof ApiError ? err.detail : "Failed to update student profile"
+      );
+    }
+  };
+
+  const handleToggleGuardianPermission = async (
+    g: GuardianLink,
+    field:
+      | "can_view_progress"
+      | "can_receive_notifications"
+      | "can_view_payments"
+      | "can_view_bookings"
+      | "can_view_documents"
+  ) => {
     try {
       await studentsApi.updateGuardian(id, g.guardian_id, {
-        can_view_progress: !g.can_view_progress,
+        [field]: !g[field],
       });
       notify("Guardian permissions updated");
       loadAll();
@@ -272,17 +417,6 @@ export function StudentDetailPage() {
       loadAll();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to remove", "error");
-    }
-  };
-
-  const handleESign = async (enrollmentId: number) => {
-    if (!student) return;
-    try {
-      await documentsApi.esign(enrollmentId, student.full_name);
-      notify("Enrolment form e-signed");
-      loadAll();
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "E-sign failed", "error");
     }
   };
 
@@ -313,17 +447,31 @@ export function StudentDetailPage() {
           isStaff &&
           student && (
             <>
-              {isAdmin && !student.user_id && (
+              <button
+                type="button"
+                onClick={openEditProfile}
+                className={btnSecondary}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Edit Profile
+              </button>
+              {!student.user_id ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setModalErr(null);
-                    setAccountOpen(true);
-                  }}
+                  onClick={openLinkAccountModal}
                   className={btnSecondary}
                 >
                   <Shield className="w-3.5 h-3.5" />
                   Link Login Account
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleUnlinkAccount}
+                  className={btnSecondary}
+                >
+                  <Link2Off className="w-3.5 h-3.5" />
+                  Unlink Login
                 </button>
               )}
               <button
@@ -506,12 +654,12 @@ export function StudentDetailPage() {
                       type="button"
                       onClick={(ev) => {
                         ev.stopPropagation();
-                        handleESign(e.id);
+                        setSignEnrollmentId(e.id);
                       }}
                       className={btnSecondary}
                     >
                       <FileSignature className="w-3.5 h-3.5" />
-                      Record E-Sign
+                      Capture Signature
                     </button>
                   ),
                 },
@@ -593,20 +741,51 @@ export function StudentDetailPage() {
                 },
                 {
                   key: "prog",
-                  header: "Can View Progress",
-                  render: (g) => (
-                    <button
-                      type="button"
-                      disabled={!isStaff}
-                      onClick={() => handleToggleGuardianProgress(g)}
-                      className="cursor-pointer"
-                    >
-                      <StatusBadge
-                        status={g.can_view_progress ? "active" : "inactive"}
-                        label={g.can_view_progress ? "Allowed" : "Restricted"}
-                      />
-                    </button>
-                  ),
+                  header: "Visibility Permissions",
+                  render: (g) => {
+                    const permList: {
+                      field:
+                        | "can_view_progress"
+                        | "can_view_bookings"
+                        | "can_view_payments"
+                        | "can_view_documents"
+                        | "can_receive_notifications";
+                      label: string;
+                    }[] = [
+                      { field: "can_view_progress", label: "Progress" },
+                      { field: "can_view_bookings", label: "Bookings" },
+                      { field: "can_view_payments", label: "Payments" },
+                      { field: "can_view_documents", label: "Documents" },
+                      { field: "can_receive_notifications", label: "Alerts" },
+                    ];
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {permList.map((p) => {
+                          const enabled = g[p.field];
+                          return (
+                            <button
+                              key={p.field}
+                              type="button"
+                              disabled={!isStaff}
+                              onClick={() => handleToggleGuardianPermission(g, p.field)}
+                              className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
+                                enabled
+                                  ? "border-[#5D4970] bg-[#F5F2F8] text-[#5D4970]"
+                                  : "border-[#E2DFDA] bg-[#FAF9F7] text-[#8A8884]"
+                              }`}
+                              title={
+                                isStaff
+                                  ? `Click to toggle ${p.label}`
+                                  : `${p.label}: ${enabled ? "Allowed" : "Restricted"}`
+                              }
+                            >
+                              {p.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  },
                 },
                 {
                   key: "actions",
@@ -829,7 +1008,7 @@ export function StudentDetailPage() {
               className={inputCls}
             />
           </div>
-          <div className="flex flex-wrap gap-4 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
             <label className="flex items-center gap-2 text-xs cursor-pointer">
               <input
                 type="checkbox"
@@ -848,7 +1027,37 @@ export function StudentDetailPage() {
                   setGForm({ ...gForm, can_view_progress: e.target.checked })
                 }
               />
-              Can View Progress
+              View Progress
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={gForm.can_view_bookings}
+                onChange={(e) =>
+                  setGForm({ ...gForm, can_view_bookings: e.target.checked })
+                }
+              />
+              View Bookings
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={gForm.can_view_payments}
+                onChange={(e) =>
+                  setGForm({ ...gForm, can_view_payments: e.target.checked })
+                }
+              />
+              View Payments
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={gForm.can_view_documents}
+                onChange={(e) =>
+                  setGForm({ ...gForm, can_view_documents: e.target.checked })
+                }
+              />
+              View Documents
             </label>
             <label className="flex items-center gap-2 text-xs cursor-pointer">
               <input
@@ -861,7 +1070,7 @@ export function StudentDetailPage() {
                   })
                 }
               />
-              Receive Notifications
+              Receive Alerts
             </label>
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -879,40 +1088,93 @@ export function StudentDetailPage() {
         </form>
       </Modal>
 
-      {/* Link Login Account Modal */}
+      {/* Link Login Account Modal (Searchable Student Users + Provision) */}
       <Modal
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
-        title="Link Student Login Account"
-        subtitle="Create a new STUDENT user matching the student's email or link an existing User ID"
+        title="Link Student Portal Login"
+        subtitle="Select an existing unlinked Student user by email/name or create a new portal login"
+        maxWidth="max-w-xl"
       >
         <ErrorAlert message={modalErr} />
-        <form onSubmit={handleCreateAndLinkAccount} className="space-y-3">
-          <div>
-            <label className={labelCls}>Existing User ID (Optional)</label>
-            <input
-              type="number"
-              value={existingUserId}
-              onChange={(e) => setExistingUserId(e.target.value)}
-              placeholder="Leave empty to create new user for student email"
-              className={inputCls}
-            />
+        <form onSubmit={handleCreateAndLinkAccount} className="space-y-4">
+          <div className="space-y-2">
+            <label className={labelCls}>Search Unlinked Student Users</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={candidateQuery}
+                onChange={(e) => setCandidateQuery(e.target.value)}
+                placeholder="Search by email or full name..."
+                className={inputCls}
+              />
+              <button
+                type="button"
+                onClick={() => void loadAccountCandidates(candidateQuery)}
+                className={btnSecondary}
+              >
+                <Search className="w-3.5 h-3.5" /> Search
+              </button>
+            </div>
+            <div className="max-h-40 overflow-y-auto rounded-[6px] border border-[#EAE8E4] divide-y divide-[#EAE8E4] bg-[#FAF9F7]">
+              {loadingCandidates ? (
+                <div className="p-3 text-xs text-[#8A8884]">Searching accounts...</div>
+              ) : candidates.length === 0 ? (
+                <div className="p-3 text-xs text-[#8A8884]">
+                  No unlinked student accounts match this search. Provision a new login below.
+                </div>
+              ) : (
+                candidates.map((c) => {
+                  const chosen = selectedCandidateId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCandidateId(chosen ? null : c.id)
+                      }
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        chosen
+                          ? "bg-[#F5F2F8] text-[#171717] font-medium"
+                          : "hover:bg-white text-[#44423E]"
+                      }`}
+                    >
+                      <div>
+                        <div className="font-medium text-[#171717]">{c.full_name}</div>
+                        <div className="text-[11px] text-[#73706B]">{c.email}</div>
+                      </div>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded border ${
+                          chosen
+                            ? "border-[#5D4970] text-[#5D4970] bg-white"
+                            : "border-[#E2DFDA] text-[#8A8884]"
+                        }`}
+                      >
+                        {chosen ? "Selected" : "Select"}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
-          {!existingUserId && (
-            <div>
+
+          {!selectedCandidateId && (
+            <div className="pt-2 border-t border-[#EAE8E4] space-y-2">
               <label className={labelCls}>
-                Initial Password for {student?.email || "(missing email)"} *
+                Or Provision New Student Login ({student?.email || "set student email first"})
               </label>
               <input
                 type="password"
-                required={!existingUserId}
                 minLength={8}
                 value={accountPassword}
                 onChange={(e) => setAccountPassword(e.target.value)}
+                placeholder="Initial password (min 8 chars, mixed case + digit)"
                 className={inputCls}
               />
             </div>
           )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -927,6 +1189,212 @@ export function StudentDetailPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Edit Student Profile Modal */}
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={`Edit Student Profile${student ? `: ${student.full_name}` : ""}`}
+        maxWidth="max-w-2xl"
+      >
+        <ErrorAlert message={modalErr} />
+        <form onSubmit={handleSaveProfile} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Full Name *</label>
+              <input
+                type="text"
+                required
+                value={editForm.full_name}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, full_name: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Phone *</label>
+              <input
+                type="text"
+                required
+                value={editForm.phone}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, phone: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Email</label>
+              <input
+                type="email"
+                value={editForm.email}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, email: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Date of Birth</label>
+              <input
+                type="date"
+                value={editForm.date_of_birth}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, date_of_birth: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Licence Status</label>
+              <select
+                value={editForm.licence_status}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    licence_status: e.target.value as StudentLicenceStatus,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="none">None</option>
+                <option value="ll_applied">LL Applied</option>
+                <option value="ll_issued">LL Issued</option>
+                <option value="dl_applied">DL Applied</option>
+                <option value="dl_issued">DL Issued</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Instructor Preference</label>
+              <select
+                value={editForm.preferred_instructor_gender}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    preferred_instructor_gender: e.target
+                      .value as GenderPreference,
+                  })
+                }
+                className={inputCls}
+              >
+                <option value="any">Any Instructor</option>
+                <option value="female">Woman Instructor Preferred</option>
+                <option value="male">Male Instructor Preferred</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Residential Address</label>
+              <input
+                type="text"
+                value={editForm.address}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, address: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Pickup Address</label>
+              <input
+                type="text"
+                value={editForm.pickup_address}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, pickup_address: e.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Emergency Contact Name</label>
+              <input
+                type="text"
+                value={editForm.emergency_contact_name}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    emergency_contact_name: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Emergency Contact Phone</label>
+              <input
+                type="text"
+                value={editForm.emergency_contact_phone}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    emergency_contact_phone: e.target.value,
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-5 pt-1">
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editForm.requires_pickup}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, requires_pickup: e.target.checked })
+                }
+              />
+              Requires Home Pickup
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editForm.has_learner_license}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    has_learner_license: e.target.checked,
+                  })
+                }
+              />
+              Holds Learner Licence
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editForm.is_active}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, is_active: e.target.checked })
+                }
+              />
+              Active Student Record
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditOpen(false)}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Save Profile
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <SignaturePadModal
+        open={Boolean(signEnrollmentId)}
+        enrollmentId={signEnrollmentId}
+        isStaffKiosk={isStaff}
+        defaultSignerName={student?.full_name || ""}
+        onClose={() => setSignEnrollmentId(null)}
+        onSigned={() => {
+          notify("Enrolment agreement signed and recorded");
+          loadAll();
+        }}
+      />
     </div>
   );
 }

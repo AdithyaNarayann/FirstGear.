@@ -137,9 +137,17 @@ export function NotificationsPage() {
       header: "Scheduled / Sent",
       render: (n) => (
         <div className="text-xs text-[#57544F]">
-          <div>Due: {formatDateTimeIST(n.scheduled_for)}</div>
+          <div>
+            {n.status === "retry_scheduled" ? "Next Retry: " : "Due: "}
+            {formatDateTimeIST(n.scheduled_for)}
+          </div>
           {n.sent_at && (
             <div className="text-[#8A8884]">Sent: {formatDateTimeIST(n.sent_at)}</div>
+          )}
+          {n.last_error && (
+            <div className="text-[11px] text-[#9E3F2B] mt-0.5 max-w-xs truncate" title={n.last_error}>
+              {n.last_error}
+            </div>
           )}
         </div>
       ),
@@ -173,15 +181,16 @@ export function NotificationsPage() {
           ) : (
             <span className="text-xs text-[#8A8884]">Read</span>
           )}
-          {isStaff && n.status === "failed" && (
-            <button
-              type="button"
-              onClick={() => void handleRetry(n.id)}
-              className="text-xs font-medium text-[#94611F] hover:underline inline-flex items-center gap-1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Retry
-            </button>
-          )}
+          {isStaff &&
+            (n.status === "failed" || n.status === "retry_scheduled") && (
+              <button
+                type="button"
+                onClick={() => void handleRetry(n.id)}
+                className="text-xs font-medium text-[#94611F] hover:underline inline-flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Retry Now
+              </button>
+            )}
         </div>
       ),
     },
@@ -223,8 +232,10 @@ export function NotificationsPage() {
         items={[
           { label: "Total Records", value: total, icon: <Bell className="w-4 h-4" /> },
           {
-            label: "Pending",
-            value: items.filter((i) => i.status === "pending").length,
+            label: "Pending / Retrying",
+            value: items.filter((i) =>
+              ["pending", "processing", "retry_scheduled"].includes(i.status)
+            ).length,
           },
           {
             label: "Sent",
@@ -248,6 +259,8 @@ export function NotificationsPage() {
         >
           <option value="">All Statuses</option>
           <option value="pending">Pending</option>
+          <option value="processing">Processing</option>
+          <option value="retry_scheduled">Retry Scheduled</option>
           <option value="sent">Sent</option>
           <option value="failed">Failed</option>
         </select>

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Award, CalendarCheck, IdCard, Plus } from "lucide-react";
 import {
+  coursesApi,
+  documentsApi,
   enrollmentsApi,
   fleetApi,
+  lessonsApi,
   licensingApi,
   studentsApi,
 } from "../api/services";
@@ -22,8 +26,11 @@ import {
   inputCls,
   labelCls,
 } from "../components/ui/FormControls";
-import { formatDateIST, formatDateTimeIST, todayLocalISO } from "../utils/format";
+import { formatDateIST, formatDateTimeIST, formatINR, humanizeEnum, todayLocalISO } from "../utils/format";
 import type {
+  CourseOffer,
+  CourseReview,
+  DocumentRecord,
   Enrollment,
   LicenceCase,
   RTOTestAttempt,
@@ -34,6 +41,7 @@ import type {
 export function LicensingPage() {
   const { user } = useAuth();
   const { notify } = useToast();
+  const navigate = useNavigate();
   const isStaff = user?.role === "admin" || user?.role === "receptionist";
 
   const [tab, setTab] = useState("all");
@@ -47,6 +55,9 @@ export function LicensingPage() {
   // Selected Case Drawer
   const [selectedCase, setSelectedCase] = useState<LicenceCase | null>(null);
   const [rtoTests, setRtoTests] = useState<RTOTestAttempt[]>([]);
+  const [caseDocs, setCaseDocs] = useState<DocumentRecord[]>([]);
+  const [caseOffers, setCaseOffers] = useState<CourseOffer[]>([]);
+  const [caseReviews, setCaseReviews] = useState<CourseReview[]>([]);
   const [drawerLoading, setDrawerLoading] = useState(false);
 
   // Create Case Modal
@@ -147,10 +158,21 @@ export function LicensingPage() {
     setSelectedCase(c);
     setDrawerLoading(true);
     try {
-      const tests = await licensingApi.listRTOTests(c.id);
+      const [tests, docs, offers, revs] = await Promise.all([
+        licensingApi.listRTOTests(c.id),
+        documentsApi.list({ student_id: c.student_id }).catch(() => [] as DocumentRecord[]),
+        coursesApi.listOffers({ student_id: c.student_id }).catch(() => [] as CourseOffer[]),
+        lessonsApi.listReviews(c.student_id).catch(() => [] as CourseReview[]),
+      ]);
       setRtoTests(tests);
+      setCaseDocs(docs);
+      setCaseOffers(offers);
+      setCaseReviews(revs);
     } catch {
       setRtoTests([]);
+      setCaseDocs([]);
+      setCaseOffers([]);
+      setCaseReviews([]);
     } finally {
       setDrawerLoading(false);
     }
@@ -165,6 +187,17 @@ export function LicensingPage() {
     const updated = allCases.find((item) => item.id === caseId) || null;
     setSelectedCase(updated);
     setRtoTests(tests);
+    if (updated) {
+      Promise.all([
+        documentsApi.list({ student_id: updated.student_id }).catch(() => [] as DocumentRecord[]),
+        coursesApi.listOffers({ student_id: updated.student_id }).catch(() => [] as CourseOffer[]),
+        lessonsApi.listReviews(updated.student_id).catch(() => [] as CourseReview[]),
+      ]).then(([docs, offers, revs]) => {
+        setCaseDocs(docs);
+        setCaseOffers(offers);
+        setCaseReviews(revs);
+      });
+    }
     if (isStaff) {
       licensingApi.expiringAlerts(30).then(setExpiring).catch(() => {});
     }
@@ -549,6 +582,28 @@ export function LicensingPage() {
                   {formatDateIST(selectedCase.ll_application_date)})
                 </p>
               )}
+              <div className="mt-3 pt-2.5 border-t border-[#F0EDE8] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="text-[#57544F]">
+                  LL Document:{" "}
+                  {(() => {
+                    const llDoc = caseDocs.find((d) => d.document_type === "learners_licence");
+                    return llDoc ? (
+                      <span className="font-medium text-[#171717]">
+                        {llDoc.original_filename} ({humanizeEnum(llDoc.verification_status)})
+                      </span>
+                    ) : (
+                      <span className="text-[#8A8884]">Not uploaded yet</span>
+                    );
+                  })()}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/documents")}
+                  className="text-xs font-medium text-[#B5503A] hover:underline"
+                >
+                  Upload / View LL Document →
+                </button>
+              </div>
             </div>
 
             {/* RTO Tests Section */}
@@ -612,6 +667,30 @@ export function LicensingPage() {
                         <div className="text-[#B5503A] mt-1">
                           Failure reason: {t.failure_reason} · Retest eligible from{" "}
                           {formatDateIST(t.retest_eligible_from)}
+                        </div>
+                      )}
+                      {t.outcome === "failed" && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCase(null);
+                              navigate("/courses");
+                            }}
+                            className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                          >
+                            Arrange Additional Lessons →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCase(null);
+                              navigate("/scheduling");
+                            }}
+                            className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                          >
+                            Book Practice Slot →
+                          </button>
                         </div>
                       )}
                       {isStaff && t.outcome === "scheduled" && (
@@ -685,6 +764,27 @@ export function LicensingPage() {
                 <p className="text-xs text-[#8A8884]">
                   Final licence details can be recorded after passing the RTO driving test.
                 </p>
+              )}
+              {(caseReviews.length > 0 || caseOffers.length > 0) && (
+                <div className="mt-3 pt-3 border-t border-[#F0EDE8] space-y-1.5 text-xs">
+                  {caseReviews.map((rv) => (
+                    <div key={rv.id} className="flex justify-between text-[#57544F]">
+                      <span>Course Review #{rv.id}</span>
+                      <StatusBadge status={rv.status} />
+                    </div>
+                  ))}
+                  {caseOffers.map((of) => (
+                    <div key={of.id} className="flex justify-between items-center text-[#57544F]">
+                      <span>
+                        Next Course Offer: <strong>{of.recommended_course_name}</strong>
+                        {of.recommended_course_price
+                          ? ` (${formatINR(of.recommended_course_price)})`
+                          : ""}
+                      </span>
+                      <StatusBadge status={of.status} />
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

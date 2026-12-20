@@ -1,11 +1,15 @@
 import { apiDownloadBlob, apiRequest } from "./client";
 import type {
+  AccountCandidate,
   AttemptResult,
   AttemptStart,
   AuditLogItem,
   AvailableSlot,
+  BookingContext,
   BreakdownReportResponse,
+  Classroom,
   Course,
+  CourseOffer,
   CourseReview,
   CreditBalance,
   CreditLedgerEntry,
@@ -13,6 +17,7 @@ import type {
   DrivingSkill,
   EnquiryMetrics,
   Enrollment,
+  EnrollmentTerms,
   ExtraLessonPurchase,
   GlobalSearchResult,
   GuardianLink,
@@ -29,13 +34,17 @@ import type {
   PaginatedResponse,
   PaymentRecord,
   PayrollRecord,
+  QuestionBankAvailability,
   QuestionCategory,
   ReadinessAssessment,
   RefundRecord,
   RTOTestAttempt,
+  SchoolHoliday,
+  SchoolSettings,
   Shift,
   Student,
   StudentEligibility,
+  StudentKycStatus,
   StudentProgressReport,
   TokenResponse,
   TrafficFine,
@@ -132,6 +141,8 @@ export const enquiriesApi = {
     }),
   listFollowUps: (leadId: number) =>
     apiRequest<LeadFollowUp[]>(`/api/v1/enquiries/${leadId}/follow-ups`),
+  listTrialBookings: (leadId: number) =>
+    apiRequest<LessonBooking[]>(`/api/v1/enquiries/${leadId}/trial-bookings`),
   addFollowUp: (
     leadId: number,
     data: { channel: string; notes: string; next_follow_up_at?: string | null }
@@ -172,6 +183,15 @@ export const studentsApi = {
       method: "PATCH",
       body: data,
     }),
+  updateSelf: (data: Record<string, unknown>) =>
+    apiRequest<Student>("/api/v1/students/me", {
+      method: "PATCH",
+      body: data,
+    }),
+  accountCandidates: (q?: string) =>
+    apiRequest<AccountCandidate[]>("/api/v1/students/account-candidates", {
+      params: { q, unlinked_only: true },
+    }),
   eligibility: (studentId: number) =>
     apiRequest<StudentEligibility>(`/api/v1/students/${studentId}/eligibility`),
   history: (studentId: number) =>
@@ -180,6 +200,10 @@ export const studentsApi = {
     apiRequest<Student>(`/api/v1/students/${studentId}/account`, {
       method: "POST",
       body: { user_id },
+    }),
+  unlinkAccount: (studentId: number) =>
+    apiRequest<Student>(`/api/v1/students/${studentId}/account`, {
+      method: "DELETE",
     }),
   listGuardians: (studentId: number) =>
     apiRequest<GuardianLink[]>(`/api/v1/students/${studentId}/guardians`),
@@ -211,6 +235,47 @@ export const coursesApi = {
     apiRequest<Course>("/api/v1/courses/", { method: "POST", body: data }),
   update: (courseId: number, data: Record<string, unknown>) =>
     apiRequest<Course>(`/api/v1/courses/${courseId}`, {
+      method: "PATCH",
+      body: data,
+    }),
+  addComponent: (courseId: number, data: Record<string, unknown>) =>
+    apiRequest<Record<string, unknown>>(`/api/v1/courses/${courseId}/components`, {
+      method: "POST",
+      body: data,
+    }),
+  updateComponent: (
+    courseId: number,
+    componentId: number,
+    data: Record<string, unknown>
+  ) =>
+    apiRequest<Record<string, unknown>>(
+      `/api/v1/courses/${courseId}/components/${componentId}`,
+      { method: "PATCH", body: data }
+    ),
+  deleteComponent: (courseId: number, componentId: number) =>
+    apiRequest<void>(`/api/v1/courses/${courseId}/components/${componentId}`, {
+      method: "DELETE",
+    }),
+  listOffers: (params?: { student_id?: number; offer_status?: string }) =>
+    apiRequest<CourseOffer[]>("/api/v1/courses/offers", { params }),
+  createOffer: (data: Record<string, unknown>) =>
+    apiRequest<CourseOffer>("/api/v1/courses/offers", {
+      method: "POST",
+      body: data,
+    }),
+  respondOffer: (
+    offerId: number,
+    data: { accept: boolean; create_enrollment_consent?: boolean; notes?: string }
+  ) =>
+    apiRequest<CourseOffer>(`/api/v1/courses/offers/${offerId}/respond`, {
+      method: "POST",
+      body: data,
+    }),
+  followUpOffer: (
+    offerId: number,
+    data: { staff_follow_up_notes: string; status?: string }
+  ) =>
+    apiRequest<CourseOffer>(`/api/v1/courses/offers/${offerId}/follow-up`, {
       method: "PATCH",
       body: data,
     }),
@@ -302,6 +367,11 @@ export const instructorsApi = {
       method: "PATCH",
       body: data,
     }),
+  updateCategories: (instructorId: number, vehicle_categories: string[]) =>
+    apiRequest<Instructor>(`/api/v1/instructors/${instructorId}/categories`, {
+      method: "PUT",
+      body: { vehicle_categories },
+    }),
   teachingHours: (instructorId: number) =>
     apiRequest<{
       instructor_id: number;
@@ -361,6 +431,15 @@ export const fleetApi = {
     apiRequest<MaintenanceRecord[]>(
       `/api/v1/fleet/vehicles/${vehicleId}/maintenance`
     ),
+  listAllMaintenance: (params?: {
+    vehicle_id?: number;
+    maintenance_status?: string;
+  }) => apiRequest<MaintenanceRecord[]>("/api/v1/fleet/maintenance", { params }),
+  addAvailabilityBlock: (vehicleId: number, data: Record<string, unknown>) =>
+    apiRequest<Record<string, unknown>>(
+      `/api/v1/fleet/vehicles/${vehicleId}/availability-blocks`,
+      { method: "POST", body: data }
+    ),
   scheduleMaintenance: (vehicleId: number, data: Record<string, unknown>) =>
     apiRequest<MaintenanceRecord>(
       `/api/v1/fleet/vehicles/${vehicleId}/maintenance`,
@@ -408,25 +487,50 @@ export const schedulingApi = {
     target_date: string;
     duration_minutes: number;
     vehicle_category: string;
+    session_type?: string;
+    classroom_id?: number;
     gender_preference?: string;
     instructor_id?: number;
     vehicle_id?: number;
+    pickup_required?: boolean;
     slot_step_minutes?: number;
   }) =>
     apiRequest<AvailableSlot[]>("/api/v1/scheduling/available-slots", {
       params,
+    }),
+  listClassrooms: (include_inactive = false) =>
+    apiRequest<Classroom[]>("/api/v1/scheduling/classrooms", {
+      params: { include_inactive },
+    }),
+  createClassroom: (data: Record<string, unknown>) =>
+    apiRequest<Classroom>("/api/v1/scheduling/classrooms", {
+      method: "POST",
+      body: data,
+    }),
+  updateClassroom: (classroomId: number, data: Record<string, unknown>) =>
+    apiRequest<Classroom>(`/api/v1/scheduling/classrooms/${classroomId}`, {
+      method: "PATCH",
+      body: data,
     }),
   listBookings: (params?: {
     student_id?: number;
     instructor_id?: number;
     vehicle_id?: number;
     booking_status?: string;
+    needs_reassignment?: boolean;
+    date?: string;
+    start_date?: string;
+    end_date?: string;
     page?: number;
     page_size?: number;
   }) =>
     apiRequest<PaginatedResponse<LessonBooking>>(
       "/api/v1/scheduling/bookings",
       { params }
+    ),
+  bookingContext: (bookingId: number) =>
+    apiRequest<BookingContext>(
+      `/api/v1/scheduling/bookings/${bookingId}/context`
     ),
   book: (data: Record<string, unknown>) =>
     apiRequest<LessonBooking>("/api/v1/scheduling/bookings", {
@@ -436,6 +540,19 @@ export const schedulingApi = {
   reschedule: (bookingId: number, data: Record<string, unknown>) =>
     apiRequest<LessonBooking>(
       `/api/v1/scheduling/bookings/${bookingId}/reschedule`,
+      { method: "PATCH", body: data }
+    ),
+  reassign: (bookingId: number, data: Record<string, unknown>) =>
+    apiRequest<LessonBooking>(
+      `/api/v1/scheduling/bookings/${bookingId}/reassign`,
+      { method: "POST", body: data }
+    ),
+  updatePickup: (
+    bookingId: number,
+    data: { pickup_required: boolean; pickup_address?: string | null }
+  ) =>
+    apiRequest<LessonBooking>(
+      `/api/v1/scheduling/bookings/${bookingId}/pickup`,
       { method: "PATCH", body: data }
     ),
   cancel: (bookingId: number, reason: string) =>
@@ -455,6 +572,26 @@ export const schedulingApi = {
     apiRequest<Shift>("/api/v1/scheduling/shifts", {
       method: "POST",
       body: data,
+    }),
+  updateShift: (shiftId: number, data: Record<string, unknown>) =>
+    apiRequest<Shift>(`/api/v1/scheduling/shifts/${shiftId}`, {
+      method: "PATCH",
+      body: data,
+    }),
+  deactivateShift: (shiftId: number) =>
+    apiRequest<void>(`/api/v1/scheduling/shifts/${shiftId}`, {
+      method: "DELETE",
+    }),
+  listHolidays: () =>
+    apiRequest<SchoolHoliday[]>("/api/v1/scheduling/holidays"),
+  createHoliday: (data: Record<string, unknown>) =>
+    apiRequest<SchoolHoliday>("/api/v1/scheduling/holidays", {
+      method: "POST",
+      body: data,
+    }),
+  deleteHoliday: (holidayId: number) =>
+    apiRequest<void>(`/api/v1/scheduling/holidays/${holidayId}`, {
+      method: "DELETE",
     }),
   listLeaves: (instructor_id?: number) =>
     apiRequest<InstructorLeave[]>("/api/v1/scheduling/leaves", {
@@ -512,15 +649,24 @@ export const lessonsApi = {
 export const assessmentsApi = {
   listCategories: () =>
     apiRequest<QuestionCategory[]>("/api/v1/assessments/categories"),
-  listQuestionsAdmin: (category_id?: number) =>
-    apiRequest<Record<string, unknown>[]>("/api/v1/assessments/questions", {
+  availability: (category_id?: number) =>
+    apiRequest<QuestionBankAvailability>("/api/v1/assessments/availability", {
       params: { category_id },
+    }),
+  listQuestionsAdmin: (category_id?: number, active_only = true) =>
+    apiRequest<Record<string, unknown>[]>("/api/v1/assessments/questions", {
+      params: { category_id, active_only },
     }),
   createQuestion: (data: Record<string, unknown>) =>
     apiRequest<Record<string, unknown>>("/api/v1/assessments/questions", {
       method: "POST",
       body: data,
     }),
+  updateQuestion: (questionId: number, data: Record<string, unknown>) =>
+    apiRequest<Record<string, unknown>>(
+      `/api/v1/assessments/questions/${questionId}`,
+      { method: "PATCH", body: data }
+    ),
   startAttempt: (data: {
     student_id?: number;
     category_id?: number;
@@ -546,6 +692,8 @@ export const assessmentsApi = {
     apiRequest<ReadinessAssessment>(
       `/api/v1/assessments/students/${studentId}/readiness`
     ),
+  getReadinessCohort: (params?: { ready_only?: boolean; q?: string; limit?: number }) =>
+    apiRequest<ReadinessAssessment[]>("/api/v1/assessments/readiness", { params }),
 };
 
 export const licensingApi = {
@@ -599,18 +747,42 @@ export const documentsApi = {
       method: "POST",
       formData,
     }),
-  esign: (enrollmentId: number, signer_name: string) =>
+  enrollmentTerms: (enrollmentId: number) =>
+    apiRequest<EnrollmentTerms>(
+      `/api/v1/documents/enrollments/${enrollmentId}/terms`
+    ),
+  esign: (
+    enrollmentId: number,
+    data: {
+      signer_name: string;
+      accepted_terms: boolean;
+      terms_version: string;
+      signature_channel: "student_portal" | "in_person_kiosk";
+      signature_data_url: string;
+    }
+  ) =>
     apiRequest<DocumentRecord>(
       `/api/v1/documents/enrollments/${enrollmentId}/e-sign`,
-      { method: "POST", body: { signer_name, accepted_terms: true } }
+      { method: "POST", body: data }
     ),
   verify: (docId: number, status: "verified" | "rejected", rejection_reason?: string) =>
     apiRequest<DocumentRecord>(`/api/v1/documents/${docId}/verify`, {
       method: "PATCH",
       body: { status, rejection_reason },
     }),
+  kycStatus: (studentId: number) =>
+    apiRequest<StudentKycStatus>(`/api/v1/documents/students/${studentId}/kyc-status`),
   download: (docId: number, filename: string) =>
     apiDownloadBlob(`/api/v1/documents/${docId}/download`, filename),
+};
+
+export const schoolSettingsApi = {
+  get: () => apiRequest<SchoolSettings>("/api/v1/settings/school"),
+  update: (data: Partial<Omit<SchoolSettings, "id" | "updated_by_id" | "updated_at">>) =>
+    apiRequest<SchoolSettings>("/api/v1/settings/school", {
+      method: "PATCH",
+      body: data,
+    }),
 };
 
 export const financeApi = {
@@ -669,6 +841,15 @@ export const financeApi = {
       ledger_balances_match: boolean;
       by_payment_method: { payment_method: string; count: number; amount: string }[];
     }>("/api/v1/finance/reconciliation"),
+  exportInvoicesCsv: (params?: {
+    student_id?: number;
+    invoice_status?: string;
+  }) =>
+    apiDownloadBlob(
+      "/api/v1/finance/export/invoices.csv",
+      "firstgear_invoices.csv",
+      params
+    ),
 };
 
 export const payrollApi = {
@@ -707,10 +888,12 @@ export const notificationsApi = {
       params,
     }),
   processDue: () =>
-    apiRequest<{ processed: number; sent: number; failed: number }>(
-      "/api/v1/notifications/process-due",
-      { method: "POST" }
-    ),
+    apiRequest<{
+      processed: number;
+      sent: number;
+      retry_scheduled: number;
+      failed: number;
+    }>("/api/v1/notifications/process-due", { method: "POST" }),
   scanReminders: () =>
     apiRequest<{
       enqueued_lesson_reminders: number;
@@ -757,6 +940,16 @@ export const analyticsApi = {
         breakdown_count: number;
       }[]
     >("/api/v1/analytics/vehicles", { params }),
+  exportCsv: (params?: {
+    period?: "daily" | "weekly" | "monthly" | "custom";
+    start_date?: string;
+    end_date?: string;
+  }) =>
+    apiDownloadBlob(
+      "/api/v1/analytics/export",
+      `firstgear_analytics_${params?.period || "monthly"}.csv`,
+      params
+    ),
 };
 
 export const auditApi = {

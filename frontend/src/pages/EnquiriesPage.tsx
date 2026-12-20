@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Inbox, Plus, Search, UserPlus, CheckCircle2 } from "lucide-react";
 import { ApiError } from "../api/client";
 import { coursesApi, enquiriesApi } from "../api/services";
@@ -7,9 +7,11 @@ import type {
   Course,
   EnquiryMetrics,
   EnquirySource,
+  GenderPreference,
   Lead,
   LeadFollowUp,
   LeadStatus,
+  LessonBooking,
   TrialResult,
   VehicleInterest,
 } from "../types/api";
@@ -32,6 +34,7 @@ import {
 export function EnquiriesPage() {
   const { notify } = useToast();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
@@ -58,6 +61,7 @@ export function EnquiriesPage() {
     requested_trial: false,
     pickup_address: "",
     preferred_schedule: "",
+    preferred_instructor_gender: "any" as GenderPreference,
     notes: "",
   });
   const [creating, setCreating] = useState(false);
@@ -66,6 +70,7 @@ export function EnquiriesPage() {
   // Detail Drawer
   const [selected, setSelected] = useState<Lead | null>(null);
   const [followUps, setFollowUps] = useState<LeadFollowUp[]>([]);
+  const [trialBookings, setTrialBookings] = useState<LessonBooking[]>([]);
   const [fuChannel, setFuChannel] = useState<EnquirySource>("phone");
   const [fuNotes, setFuNotes] = useState("");
   const [trialDate, setTrialDate] = useState(todayLocalISO());
@@ -114,12 +119,38 @@ export function EnquiriesPage() {
     setSelected(lead);
     setDrawerErr(null);
     setConvAddress(lead.pickup_address || "");
+    setConvPickup(Boolean(lead.pickup_address && lead.pickup_address.trim()));
+    setConvGenderPref(lead.preferred_instructor_gender || "any");
+    setTrialGender(
+      lead.preferred_instructor_gender && lead.preferred_instructor_gender !== "any"
+        ? lead.preferred_instructor_gender
+        : ""
+    );
     try {
-      setFollowUps(await enquiriesApi.listFollowUps(lead.id));
+      const [fu, tb] = await Promise.all([
+        enquiriesApi.listFollowUps(lead.id),
+        enquiriesApi.listTrialBookings(lead.id).catch(() => [] as LessonBooking[]),
+      ]);
+      setFollowUps(fu);
+      setTrialBookings(tb);
     } catch {
       setFollowUps([]);
+      setTrialBookings([]);
     }
   };
+
+  useEffect(() => {
+    const selParam = searchParams.get("selected");
+    if (!selParam) return;
+    const id = Number(selParam);
+    if (!Number.isFinite(id) || id <= 0) return;
+    enquiriesApi
+      .get(id)
+      .then((lead) => {
+        void openLeadDrawer(lead);
+      })
+      .catch(() => {});
+  }, [searchParams]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,6 +164,7 @@ export function EnquiriesPage() {
         vehicle_interest: form.vehicle_interest,
         has_learner_license: form.has_learner_license,
         requested_trial: form.requested_trial,
+        preferred_instructor_gender: form.preferred_instructor_gender,
       };
       if (form.email.trim()) payload.email = form.email.trim();
       if (form.date_of_birth) payload.date_of_birth = form.date_of_birth;
@@ -159,6 +191,7 @@ export function EnquiriesPage() {
         requested_trial: false,
         pickup_address: "",
         preferred_schedule: "",
+        preferred_instructor_gender: "any",
         notes: "",
       });
       loadData();
@@ -208,8 +241,12 @@ export function EnquiriesPage() {
         pickup_required: Boolean(selected.pickup_address),
         pickup_address: selected.pickup_address || undefined,
       });
-      const updated = await enquiriesApi.get(selected.id);
+      const [updated, tb] = await Promise.all([
+        enquiriesApi.get(selected.id),
+        enquiriesApi.listTrialBookings(selected.id).catch(() => [] as LessonBooking[]),
+      ]);
       setSelected(updated);
+      setTrialBookings(tb);
       notify(`Trial booked (${booking.booking_number})`);
       loadData();
     } catch (err) {
@@ -226,11 +263,15 @@ export function EnquiriesPage() {
     setDrawerErr(null);
     setBusy(true);
     try {
-      const updated = await enquiriesApi.recordTrialResult(selected.id, {
-        result: trialResult,
-        notes: trialResultNotes.trim() || undefined,
-      });
+      const [updated, tb] = await Promise.all([
+        enquiriesApi.recordTrialResult(selected.id, {
+          result: trialResult,
+          notes: trialResultNotes.trim() || undefined,
+        }),
+        enquiriesApi.listTrialBookings(selected.id).catch(() => [] as LessonBooking[]),
+      ]);
       setSelected(updated);
+      setTrialBookings(tb);
       notify("Trial result recorded");
       loadData();
     } catch (err) {
@@ -586,6 +627,24 @@ export function EnquiriesPage() {
             />
           </div>
 
+          <div>
+            <label className={labelCls}>Instructor Gender Preference</label>
+            <select
+              value={form.preferred_instructor_gender}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  preferred_instructor_gender: e.target.value as GenderPreference,
+                })
+              }
+              className={inputCls}
+            >
+              <option value="any">Any Instructor</option>
+              <option value="female">Woman Instructor Preferred</option>
+              <option value="male">Male Instructor Preferred</option>
+            </select>
+          </div>
+
           <div className="flex flex-wrap gap-6 pt-1">
             <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
               <input
@@ -637,7 +696,13 @@ export function EnquiriesPage() {
       {/* Enquiry Workflow Drawer */}
       <Drawer
         open={Boolean(selected)}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          if (searchParams.get("selected")) {
+            searchParams.delete("selected");
+            setSearchParams(searchParams, { replace: true });
+          }
+        }}
         title={selected?.full_name || "Enquiry"}
         subtitle={
           selected
@@ -652,14 +717,27 @@ export function EnquiriesPage() {
             <ErrorAlert message={drawerErr} />
 
             <div className="flex items-center justify-between border border-[#EAE8E4] rounded-md p-3 bg-[#FAF9F7]">
-              <div className="text-xs">
-                <span className="text-[#8A8884]">Current Stage: </span>
-                <StatusBadge status={selected.status} />
-                {selected.trial_result && (
-                  <span className="ml-2 text-[#8A8884]">
-                    Trial: {humanizeEnum(selected.trial_result)}
-                  </span>
-                )}
+              <div className="text-xs space-y-1">
+                <div>
+                  <span className="text-[#8A8884]">Current Stage: </span>
+                  <StatusBadge status={selected.status} />
+                  {selected.trial_result && (
+                    <span className="ml-2 text-[#8A8884]">
+                      Trial: {humanizeEnum(selected.trial_result)}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11.5px] text-[#57544F]">
+                  Instructor Pref:{" "}
+                  <strong className="text-[#171717]">
+                    {selected.preferred_instructor_gender === "female"
+                      ? "Woman Instructor"
+                      : selected.preferred_instructor_gender === "male"
+                      ? "Male Instructor"
+                      : "Any Instructor"}
+                  </strong>
+                  {selected.pickup_address ? ` • Pickup: ${selected.pickup_address}` : ""}
+                </div>
               </div>
               {selected.status === "new" && (
                 <button
@@ -673,8 +751,35 @@ export function EnquiriesPage() {
               )}
             </div>
 
+            {trialBookings.length > 0 && (
+              <div className="border border-[#EAE8E4] rounded-md p-3 bg-white space-y-2">
+                <div className="text-xs font-semibold text-[#171717]">
+                  Trial Lesson History ({trialBookings.length})
+                </div>
+                <div className="space-y-1.5">
+                  {trialBookings.map((tb) => (
+                    <div
+                      key={tb.id}
+                      className="flex items-center justify-between text-xs border border-[#F0EDE8] rounded px-2.5 py-2 bg-[#FAF9F7]"
+                    >
+                      <div>
+                        <div className="font-mono font-medium text-[#171717]">
+                          {tb.booking_number} · {formatDateTimeIST(tb.start_time)}
+                        </div>
+                        <div className="text-[11px] text-[#6E6C68]">
+                          {tb.instructor_name || "Instructor"} ·{" "}
+                          {tb.vehicle_label || "School Vehicle"}
+                        </div>
+                      </div>
+                      <StatusBadge status={tb.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Trial Booking Section */}
-            {!["converted", "lost", "trial_completed"].includes(
+            {!["converted", "lost", "trial_scheduled"].includes(
               selected.status
             ) && (
               <form

@@ -141,14 +141,15 @@ export async function apiRequest<T>(
 
 export async function apiDownloadBlob(
   path: string,
-  fallbackFilename: string
+  fallbackFilename: string,
+  params?: Record<string, string | number | boolean | null | undefined>
 ): Promise<void> {
   const headers: Record<string, string> = {};
   const token = getStoredToken();
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const resp = await fetch(`${API_BASE}${path}`, { headers });
+  const resp = await fetch(buildUrl(path, params), { headers });
   if (!resp.ok) {
     const payload = await resp.json().catch(() => null);
     if (resp.status === 401 && onUnauthorized) onUnauthorized();
