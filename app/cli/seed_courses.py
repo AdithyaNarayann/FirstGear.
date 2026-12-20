@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from sqlalchemy import select, func
 
+from app.core.config import settings
 from app.db.session import SessionLocal
 
 from app.modules.courses.models import (
@@ -18,6 +19,7 @@ COURSES = [
         "name": "Two-Wheeler",
         "description": "Scooter riding lessons and road signs class.",
         "price": Decimal("3500.00"),
+        "included_govt_fee_amount": Decimal("0.00"),
         "pricing_model": CoursePricingModel.FIXED_PACKAGE,
         "components": [
             {
@@ -39,6 +41,7 @@ COURSES = [
         "name": "Car Learner",
         "description": "Complete beginner car learning package.",
         "price": Decimal("7500.00"),
+        "included_govt_fee_amount": Decimal("0.00"),
         "pricing_model": CoursePricingModel.FIXED_PACKAGE,
         "components": [
             {
@@ -70,6 +73,7 @@ COURSES = [
         "name": "Car + Licence",
         "description": "Car learner package with licence and RTO assistance.",
         "price": Decimal("10500.00"),
+        "included_govt_fee_amount": settings.CAR_LICENCE_INCLUDED_GOVT_FEE,
         "pricing_model": CoursePricingModel.FIXED_PACKAGE,
         "components": [
             {
@@ -147,6 +151,9 @@ def seed_courses():
                     name=item["name"],
                     description=item["description"],
                     price=item["price"],
+                    included_govt_fee_amount=item.get(
+                        "included_govt_fee_amount", Decimal("0.00")
+                    ),
                     currency="INR",
                     pricing_model=item["pricing_model"],
                     is_active=True,
@@ -154,6 +161,12 @@ def seed_courses():
 
                 db.add(course)
                 db.flush()
+            elif (
+                item.get("included_govt_fee_amount", Decimal("0.00")) > Decimal("0.00")
+                and course.included_govt_fee_amount == Decimal("0.00")
+                and course.price == item["price"]
+            ):
+                course.included_govt_fee_amount = item["included_govt_fee_amount"]
 
             component_count = db.scalar(
                 select(func.count(CourseComponent.id))

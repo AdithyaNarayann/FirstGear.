@@ -1,17 +1,121 @@
-from datetime import date, timedelta
+import argparse
+import base64
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+import struct
+from uuid import uuid4
+import zlib
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.cli.seed_data import seed_reference_and_demo_data
+from app.core.config import settings
 from app.core.rate_limit import login_rate_limiter
 from app.core.security import hash_password
-from app.core.timezone import business_today
+from app.core.timezone import business_today, ensure_utc
 from app.db.session import SessionLocal
 from app.main import app
-from app.modules.admissions.models import Lead
+from app.modules.admissions.models import EnquirySource, Lead, LeadStatus, VehicleInterest
+from app.modules.courses.models import (
+    Course,
+    CourseComponent,
+    CoursePricingModel,
+    CreditEntryReason,
+    CreditLedgerEntry,
+    Enrollment,
+    EnrollmentComponent,
+    EnrollmentStatus,
+)
+from app.modules.finance.models import (
+    Invoice,
+    InvoiceLineItem,
+    InvoiceStatus,
+    Payment,
+    PaymentMethod,
+    PaymentStatus,
+    RevenueCategory,
+)
 from app.modules.identity.models import User, UserRole
-from app.modules.students.models import Student
+from app.modules.scheduling.models import Classroom
+from app.modules.students.models import (
+    GenderPreference,
+    Student,
+    StudentLicenceStatus,
+)
+
+
+def _demo_signature_data_url() -> str:
+    """Create a real deterministic non-empty PNG canvas data URL for demo seeding."""
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack("!I", len(data))
+            + tag
+            + data
+            + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack("!IIBBBBB", 64, 32, 8, 2, 0, 0, 0)
+    raw = b"".join(
+        b"\x00" + bytes(((x * 7 + y * 13) % 251) for x in range(64 * 3))
+        for y in range(32)
+    )
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw))
+        + _chunk(b"IEND", b"")
+    )
+    return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+
+
+def _reset_operational_demo_tables() -> None:
+    """Explicit dev-only reset before re-seeding demo operational tables."""
+    db = SessionLocal()
+    try:
+        tables = [
+            "audit_logs",
+            "notification_outbox",
+            "payroll_lesson_items",
+            "instructor_payrolls",
+            "vehicle_expenses",
+            "traffic_fines",
+            "vehicle_fuel_logs",
+            "vehicle_maintenance_records",
+            "vehicle_availability_blocks",
+            "payments",
+            "refunds",
+            "invoice_line_items",
+            "invoices",
+            "skill_progress_records",
+            "lesson_evaluations",
+            "course_reviews",
+            "rto_test_attempts",
+            "licence_cases",
+            "practice_test_answers",
+            "practice_test_attempts",
+            "lesson_booking_events",
+            "lesson_bookings",
+            "documents",
+            "credit_ledger",
+            "extra_lesson_purchases",
+            "course_offers",
+            "enrollment_components",
+            "enrollments",
+            "student_guardians",
+            "guardians",
+            "students",
+            "lead_follow_ups",
+            "leads",
+        ]
+        db.execute(
+            text(f"TRUNCATE TABLE {', '.join(tables)} RESTART IDENTITY CASCADE")
+        )
+        db.commit()
+    finally:
+        db.close()
 
 
 def _ensure_user(
@@ -74,6 +178,14 @@ def seed_demo_operations() -> None:
             phone="9822400001",
             role=UserRole.STUDENT,
         )
+        student2_user = _ensure_user(
+            db,
+            email="neha.joshi@firstgear.com",
+            password="Student@12345",
+            full_name="Neha Joshi",
+            phone="9822400002",
+            role=UserRole.STUDENT,
+        )
         parent_user = _ensure_user(
             db,
             email="parent@firstgear.com",
@@ -82,9 +194,19 @@ def seed_demo_operations() -> None:
             phone="9822400099",
             role=UserRole.PARENT,
         )
+        parent2_user = _ensure_user(
+            db,
+            email="meenal.deshpande@firstgear.com",
+            password="Parent@12345",
+            full_name="Meenal Deshpande",
+            phone="9822400088",
+            role=UserRole.PARENT,
+        )
 
         student_user_id = student_user.id
+        student2_user_id = student2_user.id
         parent_user_id = parent_user.id
+        parent2_user_id = parent2_user.id
 
         existing_students = int(db.scalar(select(func.count(Student.id))) or 0)
         existing_leads = int(db.scalar(select(func.count(Lead.id))) or 0)
@@ -301,11 +423,16 @@ def seed_demo_operations() -> None:
             headers=rec_hdrs,
         ).json()
 
-        # Link Aarav student account + Sanjay Parent Guardian (can_view_progress=True)
+        # Link Aarav & Neha student accounts + Parents with granular permissions
         client.post(
             f"/api/v1/students/{aarav['id']}/account",
             json={"user_id": student_user_id},
-            headers=admin_hdrs,
+            headers=rec_hdrs,
+        )
+        client.post(
+            f"/api/v1/students/{neha['id']}/account",
+            json={"user_id": student2_user_id},
+            headers=rec_hdrs,
         )
         client.post(
             f"/api/v1/students/{aarav['id']}/guardians",
@@ -318,6 +445,26 @@ def seed_demo_operations() -> None:
                 "is_primary": True,
                 "can_view_progress": True,
                 "can_receive_notifications": True,
+                "can_view_payments": True,
+                "can_view_bookings": True,
+                "can_view_documents": True,
+            },
+            headers=rec_hdrs,
+        )
+        client.post(
+            f"/api/v1/students/{rohan['id']}/guardians",
+            json={
+                "full_name": "Meenal Deshpande",
+                "phone": "9822400088",
+                "email": "meenal.deshpande@firstgear.com",
+                "relationship_type": "mother",
+                "parent_user_id": parent2_user_id,
+                "is_primary": True,
+                "can_view_progress": True,
+                "can_receive_notifications": True,
+                "can_view_payments": False,
+                "can_view_bookings": True,
+                "can_view_documents": False,
             },
             headers=rec_hdrs,
         )
@@ -360,7 +507,13 @@ def seed_demo_operations() -> None:
         ).json()
         client.post(
             f"/api/v1/documents/enrollments/{enr_aarav['id']}/e-sign",
-            json={"signer_name": "Aarav Kulkarni", "accepted_terms": True},
+            json={
+                "signer_name": "Aarav Kulkarni",
+                "accepted_terms": True,
+                "terms_version": "FG-ENR-TERMS-v2026.1",
+                "signature_channel": "student_portal",
+                "signature_data_url": _demo_signature_data_url(),
+            },
             headers=stu_hdrs,
         )
         inv_aarav = client.post(
@@ -516,6 +669,38 @@ def seed_demo_operations() -> None:
                 headers=rec_hdrs,
             )
 
+        # Book Classroom Theory session for Aarav & Road Signs session for Rohan (zero vehicles attached)
+        classrooms = client.get("/api/v1/scheduling/classrooms", headers=rec_hdrs).json()
+        theory_comp = next((c for c in aarav_credits if c["component_type"] == "theory_access"), None)
+        rohan_credits = client.get(f"/api/v1/enrollments/{enr_rohan['id']}/credits", headers=rec_hdrs).json()
+        signs_comp = next((c for c in rohan_credits if c["component_type"] == "road_signs_class"), None)
+        if classrooms and theory_comp:
+            r_theory = client.post(
+                "/api/v1/scheduling/bookings",
+                json={
+                    "enrollment_id": enr_aarav["id"],
+                    "enrollment_component_id": theory_comp["component_id"],
+                    "start_time": _ist_iso(today + timedelta(days=1), 12, 0),
+                    "instructor_id": anita["id"],
+                    "classroom_id": classrooms[0]["id"],
+                },
+                headers=rec_hdrs,
+            )
+            assert r_theory.status_code == 201, r_theory.text
+        if classrooms and signs_comp:
+            r_signs = client.post(
+                "/api/v1/scheduling/bookings",
+                json={
+                    "enrollment_id": enr_rohan["id"],
+                    "enrollment_component_id": signs_comp["component_id"],
+                    "start_time": _ist_iso(today + timedelta(days=1), 10, 0),
+                    "instructor_id": anita["id"],
+                    "classroom_id": classrooms[0]["id"],
+                },
+                headers=rec_hdrs,
+            )
+            assert r_signs.status_code == 201, r_signs.text
+
         # 4. Practice Theory Test Attempt for Aarav (100% score)
         att = client.post(
             "/api/v1/assessments/attempts",
@@ -592,18 +777,33 @@ def seed_demo_operations() -> None:
             headers=rec_hdrs,
         )
 
-        # 6. Fleet Fuel Log, Vehicle Expense & Insurance/Service Alert
+        # 6. Fleet Fuel Log, Scheduled Maintenance, Vehicle Expense & Insurance/Service Alert
         client.post(
             f"/api/v1/fleet/vehicles/{car1['id']}/fuel",
             json={
                 "logged_at": _ist_iso(today - timedelta(days=1), 8),
-                "liters": "24.50",
+                "litres": "24.50",
                 "cost": "2580.00",
                 "odometer_km": 24820,
-                "vendor_name": "IndianOil Kothrud",
+                "fuel_station": "IndianOil Kothrud",
             },
             headers=rec_hdrs,
         )
+        if "MH12FG1011" in vehicles:
+            client.post(
+                f"/api/v1/fleet/vehicles/{vehicles['MH12FG1011']['id']}/maintenance",
+                json={
+                    "maintenance_type": "routine_service",
+                    "description": "Scheduled 30,000 km periodic service & dual-control pedal calibration",
+                    "odometer_km": 29950,
+                    "estimated_cost": "4200.00",
+                    "vendor_name": "Pune Auto Care",
+                    "scheduled_start_at": _ist_iso(today + timedelta(days=2), 9, 0),
+                    "scheduled_end_at": _ist_iso(today + timedelta(days=2), 14, 0),
+                    "mark_vehicle_in_maintenance": False,
+                },
+                headers=admin_hdrs,
+            )
         client.post(
             f"/api/v1/fleet/vehicles/{car2['id']}/expenses",
             json={
@@ -621,12 +821,321 @@ def seed_demo_operations() -> None:
             headers=admin_hdrs,
         )
 
-        # 7. Process Outbox Reminders so sent activity shows in UI
+        # 6b. Completed LL + Passed RTO Test -> generates structured Next Course Offer for Rohan
+        lc_rohan = client.post(
+            "/api/v1/licensing/cases",
+            json={
+                "student_id": rohan["id"],
+                "enrollment_id": enr_rohan["id"],
+                "rto_office": "MH12 Pune RTO (Sangamwadi)",
+                "vehicle_class": "MCWG",
+                "documents_submitted": True,
+                "ll_application_number": "MH12-MCWG-APP-702",
+            },
+            headers=rec_hdrs,
+        ).json()
+        client.post(
+            f"/api/v1/licensing/cases/{lc_rohan['id']}/learners-licence",
+            json={
+                "ll_number": "MH1220260033811",
+                "ll_issue_date": (today - timedelta(days=45)).isoformat(),
+                "documents_submitted": True,
+            },
+            headers=rec_hdrs,
+        )
+        t_rohan = client.post(
+            f"/api/v1/licensing/cases/{lc_rohan['id']}/rto-tests",
+            json={
+                "test_date": _ist_iso(today - timedelta(days=1), 10),
+                "duration_minutes": 60,
+                "require_school_vehicle": False,
+            },
+            headers=rec_hdrs,
+        )
+        if t_rohan.status_code == 201:
+            att_id = t_rohan.json()["id"]
+            client.post(
+                f"/api/v1/licensing/rto-tests/{att_id}/result",
+                json={"outcome": "passed"},
+                headers=rec_hdrs,
+            )
+            client.post(
+                f"/api/v1/licensing/cases/{lc_rohan['id']}/final-licence",
+                json={
+                    "dl_number": "MH1220269988112",
+                    "dl_issue_date": today.isoformat(),
+                    "dl_expiry_date": (today + timedelta(days=3650)).isoformat(),
+                },
+                headers=rec_hdrs,
+            )
+
+        # 7. Seed realistic Pune monthly volume (24 enquiries & 18 learners across recent days)
+        _seed_monthly_school_scale(today=today, rec_user_email="reception@firstgear.com")
+
+        # 8. Process Outbox Reminders so sent activity shows in UI
         client.post("/api/v1/notifications/scan-reminders", headers=rec_hdrs)
         client.post("/api/v1/notifications/process-due", headers=rec_hdrs)
 
     print("Rich operational demo data seeded successfully across all modules!")
 
 
+def _seed_monthly_school_scale(*, today: date, rec_user_email: str) -> None:
+    """Populate realistic Pune monthly cohort volume (enquiries, learners, enrolments, invoices) idempotently."""
+    db = SessionLocal()
+    try:
+        rec_user = db.scalar(
+            select(User).where(func.lower(User.email) == rec_user_email.lower())
+        )
+        actor_id = rec_user.id if rec_user else 1
+        courses = {c.code: c for c in db.scalars(select(Course)).all()}
+        comps_by_course: dict[int, list[CourseComponent]] = defaultdict(list)
+        for comp in db.scalars(
+            select(CourseComponent).order_by(CourseComponent.id.asc())
+        ).all():
+            comps_by_course[comp.course_id].append(comp)
+        course_cycle = [
+            courses["CAR_LEARNER"],
+            courses["CAR_LICENCE"],
+            courses["TWO_WHEELER"],
+            courses["REFRESHER"],
+        ]
+
+        cohort_names = [
+            ("Siddharth Kulkarni", "phone", "Kothrud"),
+            ("Pooja Deshmukh", "whatsapp", "Baner"),
+            ("Omkar Patwardhan", "walk_in", "Karve Nagar"),
+            ("Tanvi Joshi", "whatsapp", "Aundh"),
+            ("Pranav Gokhale", "phone", "Shivajinagar"),
+            ("Aishwarya Bhosale", "walk_in", "Wakad"),
+            ("Mayur Sawant", "whatsapp", "Viman Nagar"),
+            ("Nidhi Ranade", "phone", "Bavdhan"),
+            ("Harshad Kale", "walk_in", "Pashan"),
+            ("Shraddha Pawar", "whatsapp", "Hadapsar"),
+            ("Rutuja More", "phone", "Hinjewadi"),
+            ("Akash Deshpande", "whatsapp", "Koregaon Park"),
+            ("Smita Phadke", "walk_in", "Erandwane"),
+            ("Tejas Chavan", "phone", "Deccan Gymkhana"),
+            ("Pallavi Limaye", "whatsapp", "Camp"),
+            ("Abhishek Shinde", "walk_in", "Kalyani Nagar"),
+            ("Komal Jadhav", "phone", "Kondhwa"),
+            ("Nikhil Oak", "whatsapp", "Warje"),
+            ("Gauri Apte", "walk_in", "Bhosari"),
+            ("Saurabh Mane", "phone", "Swargate"),
+            ("Anjali Bhave", "whatsapp", "Bibvewadi"),
+            ("Varun Sathe", "walk_in", "Sinhagad Road"),
+            ("Megha Karmarkar", "phone", "Pimple Saudagar"),
+            ("Yashwant Barve", "whatsapp", "Pimple Nilakh"),
+        ]
+
+        for idx, (full_name, src_str, area) in enumerate(cohort_names):
+            phone = f"983300{1000 + idx}"
+            email = f"learner.{idx + 1}@demo.firstgear.in"
+            days_ago = (idx * 2) % 27 + 1
+            created_ts = ensure_utc(
+                datetime.combine(
+                    today - timedelta(days=days_ago),
+                    time(10, 0),
+                    tzinfo=settings.business_tz,
+                ),
+                "created_ts",
+            )
+            course = course_cycle[idx % len(course_cycle)]
+            will_convert = idx < 18
+
+            lead = Lead(
+                full_name=full_name,
+                phone=phone,
+                email=email,
+                date_of_birth=date(1996 + (idx % 10), ((idx % 12) + 1), ((idx % 25) + 1)),
+                source=EnquirySource(src_str),
+                vehicle_interest=(
+                    VehicleInterest.TWO_WHEELER
+                    if course.code == "TWO_WHEELER"
+                    else VehicleInterest.CAR
+                ),
+                interested_course_id=course.id,
+                has_learner_license=(idx % 2 == 0),
+                requested_trial=(idx % 3 == 0),
+                pickup_address=f"{area}, Pune",
+                preferred_schedule="Morning 7-10 AM" if idx % 2 == 0 else "Evening 4-7 PM",
+                status=LeadStatus.CONVERTED if will_convert else LeadStatus.CONTACTED,
+                assigned_staff_id=actor_id,
+                created_by_id=actor_id,
+                created_at=created_ts,
+                converted_at=created_ts + timedelta(hours=4) if will_convert else None,
+            )
+            db.add(lead)
+            db.flush()
+
+            if not will_convert:
+                continue
+
+            stu = Student(
+                lead_id=lead.id,
+                full_name=full_name,
+                phone=phone,
+                email=email,
+                date_of_birth=lead.date_of_birth,
+                address=f"Sector {(idx % 9) + 1}, {area}, Pune",
+                pickup_address=f"{area}, Pune",
+                requires_pickup=(idx % 2 == 0),
+                has_learner_license=(idx % 2 == 0),
+                licence_status=(
+                    StudentLicenceStatus.LL_ISSUED
+                    if idx % 2 == 0
+                    else StudentLicenceStatus.NONE
+                ),
+                preferred_instructor_gender=GenderPreference.ANY,
+                is_active=True,
+                created_at=created_ts + timedelta(hours=4),
+            )
+            db.add(stu)
+            db.flush()
+
+            enr = Enrollment(
+                enrollment_number=f"FG-ENR-M{today.strftime('%y%m')}{idx + 10:03d}",
+                student_id=stu.id,
+                course_id=course.id,
+                course_code_snapshot=course.code,
+                course_name_snapshot=course.name,
+                unit_price_snapshot=course.price,
+                included_govt_fee_snapshot=course.included_govt_fee_amount,
+                quantity=1,
+                total_price=course.price,
+                status=EnrollmentStatus.ACTIVE if idx < 15 else EnrollmentStatus.PENDING_PAYMENT,
+                created_by_id=actor_id,
+                activated_by_id=actor_id if idx < 15 else None,
+                activated_at=created_ts + timedelta(hours=5) if idx < 15 else None,
+                created_at=created_ts + timedelta(hours=5),
+            )
+            db.add(enr)
+            db.flush()
+
+            for ccomp in comps_by_course[course.id]:
+                ec = EnrollmentComponent(
+                    enrollment_id=enr.id,
+                    source_component_id=ccomp.id,
+                    component_type=ccomp.component_type.value,
+                    label=ccomp.label,
+                    quantity=ccomp.quantity,
+                    duration_minutes=ccomp.duration_minutes,
+                    vehicle_type=ccomp.vehicle_type,
+                )
+                db.add(ec)
+                db.flush()
+                if enr.status == EnrollmentStatus.ACTIVE:
+                    db.add(
+                        CreditLedgerEntry(
+                            enrollment_id=enr.id,
+                            enrollment_component_id=ec.id,
+                            delta=ccomp.quantity,
+                            reason=CreditEntryReason.ENROLLMENT_GRANT,
+                            notes=f"Activated cohort enrolment {enr.enrollment_number}",
+                            idempotency_key=f"cohort-grant:{enr.id}:{ec.id}",
+                            created_by_id=actor_id,
+                        )
+                    )
+
+            govt_amt = min(course.included_govt_fee_amount, course.price)
+            school_amt = (course.price - govt_amt).quantize(Decimal("0.01"))
+            tax_amt = (school_amt * Decimal("0.18")).quantize(Decimal("0.01"))
+            total_amt = (school_amt + tax_amt + govt_amt).quantize(Decimal("0.01"))
+            paid_amt = (
+                total_amt
+                if idx < 10
+                else ((total_amt * Decimal("0.50")).quantize(Decimal("0.01")) if idx < 15 else Decimal("0.00"))
+            )
+            inv_status = (
+                InvoiceStatus.PAID
+                if paid_amt >= total_amt
+                else (InvoiceStatus.PARTIALLY_PAID if paid_amt > 0 else InvoiceStatus.ISSUED)
+            )
+            inv = Invoice(
+                invoice_number=f"FG-INV-C{today.strftime('%y%m')}{idx + 10:03d}",
+                student_id=stu.id,
+                enrollment_id=enr.id,
+                currency="INR",
+                subtotal_amount=school_amt,
+                tax_amount=tax_amt,
+                govt_fee_amount=govt_amt,
+                total_amount=total_amt,
+                paid_amount=paid_amt,
+                refunded_amount=Decimal("0.00"),
+                status=inv_status,
+                issued_at=created_ts + timedelta(hours=5),
+                created_by_id=actor_id,
+            )
+            db.add(inv)
+            db.flush()
+
+            db.add(
+                InvoiceLineItem(
+                    invoice_id=inv.id,
+                    category=(
+                        RevenueCategory.REFRESHER_LESSON
+                        if course.pricing_model == CoursePricingModel.PER_LESSON
+                        else RevenueCategory.COURSE_FEE
+                    ),
+                    description=f"{course.name} ({enr.enrollment_number}) - School Training Fee",
+                    quantity=1,
+                    unit_price=school_amt,
+                    is_govt_fee=False,
+                    is_taxable=True,
+                    tax_rate_percent=Decimal("18.00"),
+                    line_subtotal=school_amt,
+                    line_tax=tax_amt,
+                    line_total=(school_amt + tax_amt).quantize(Decimal("0.01")),
+                )
+            )
+            if govt_amt > Decimal("0.00"):
+                db.add(
+                    InvoiceLineItem(
+                        invoice_id=inv.id,
+                        category=RevenueCategory.GOVT_RTO_FEE,
+                        description="Included Government RTO Licence & Test Fee Allocation",
+                        quantity=1,
+                        unit_price=govt_amt,
+                        is_govt_fee=True,
+                        is_taxable=False,
+                        tax_rate_percent=Decimal("0.00"),
+                        line_subtotal=govt_amt,
+                        line_tax=Decimal("0.00"),
+                        line_total=govt_amt,
+                    )
+                )
+            if paid_amt > Decimal("0.00"):
+                methods = [PaymentMethod.UPI, PaymentMethod.CARD, PaymentMethod.CASH]
+                db.add(
+                    Payment(
+                        receipt_number=f"FG-RCPT-C{today.strftime('%y%m')}{idx + 10:03d}",
+                        invoice_id=inv.id,
+                        student_id=stu.id,
+                        amount=paid_amt,
+                        payment_method=methods[idx % len(methods)],
+                        status=PaymentStatus.CONFIRMED,
+                        reference_number=f"DEMO-{idx + 101}",
+                        idempotency_key=f"demo-cohort-pay:{inv.id}",
+                        paid_at=created_ts + timedelta(hours=5),
+                        recorded_by_id=actor_id,
+                    )
+                )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Seed rich FirstGear operational demo data.")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Truncate operational demo tables (dev only) before re-seeding cleanly.",
+    )
+    args = parser.parse_args()
+    if args.reset:
+        _reset_operational_demo_tables()
     seed_demo_operations()
