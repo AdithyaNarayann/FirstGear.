@@ -302,6 +302,29 @@ def get_student_progress_report(db: Session, student_id: int) -> dict:
         .order_by(LessonEvaluation.recorded_at.desc(), LessonEvaluation.id.desc())
     ).all()
 
+    inst_ids = {ev.instructor_id for ev in evaluations}
+    bkg_ids = {ev.booking_id for ev in evaluations}
+    inst_map = (
+        {
+            i.id: i.full_name
+            for i in db.scalars(
+                select(Instructor).where(Instructor.id.in_(inst_ids))
+            ).all()
+        }
+        if inst_ids
+        else {}
+    )
+    bkg_map = (
+        {
+            b.id: b.booking_number
+            for b in db.scalars(
+                select(LessonBooking).where(LessonBooking.id.in_(bkg_ids))
+            ).all()
+        }
+        if bkg_ids
+        else {}
+    )
+
     records = db.execute(
         select(SkillProgressRecord, DrivingSkill)
         .join(DrivingSkill, DrivingSkill.id == SkillProgressRecord.skill_id)
@@ -339,6 +362,7 @@ def get_student_progress_report(db: Session, student_id: int) -> dict:
                 "skill_code": skill.code,
                 "skill_name": skill.name,
                 "attempts": 0,
+                "first_rating": rec.rating,
                 "latest_rating": rec.rating,
                 "ratings": [],
                 "weak_area_flagged": False,
@@ -357,6 +381,7 @@ def get_student_progress_report(db: Session, student_id: int) -> dict:
     for entry in skill_summary.values():
         ratings = entry.pop("ratings")
         entry["average_rating"] = round(sum(ratings) / len(ratings), 2)
+        entry["improvement_delta"] = entry["latest_rating"] - entry["first_rating"]
         skill_overview.append(entry)
 
     return {
@@ -376,8 +401,10 @@ def get_student_progress_report(db: Session, student_id: int) -> dict:
             {
                 "id": ev.id,
                 "booking_id": ev.booking_id,
+                "booking_number": bkg_map.get(ev.booking_id),
                 "student_id": ev.student_id,
                 "instructor_id": ev.instructor_id,
+                "instructor_name": inst_map.get(ev.instructor_id),
                 "overall_rating": ev.overall_rating,
                 "summary_notes": ev.summary_notes,
                 "weak_areas": ev.weak_areas,

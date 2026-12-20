@@ -321,6 +321,9 @@ def book_rto_driving_test(
             session_type=LessonSessionType.RTO_TEST,
             instructor_id=None,
             vehicle_id=assigned_vehicle.id,
+            classroom_id=None,
+            pickup_buffer_minutes=0,
+            effective_start_time=test_start_utc,
             start_time=test_start_utc,
             end_time=test_end_utc,
             status=LessonBookingStatus.SCHEDULED,
@@ -451,6 +454,8 @@ def record_rto_test_result(
 
     student = db.get(Student, attempt.student_id)
     if data.outcome == RTOTestOutcome.PASSED:
+        from app.modules.courses.service import auto_offer_next_course_for_licence_pass
+
         case.stage = LicenceStage.TEST_PASSED
         review = CourseReview(
             student_id=attempt.student_id,
@@ -460,6 +465,13 @@ def record_rto_test_result(
         )
         db.add(review)
         db.flush()
+        offer = auto_offer_next_course_for_licence_pass(
+            db,
+            student_id=attempt.student_id,
+            source_enrollment_id=case.enrollment_id,
+            source_licence_case_id=case.id,
+            offered_by_id=actor_user.id,
+        )
         if student:
             enqueue_notification(
                 db,
@@ -469,9 +481,13 @@ def record_rto_test_result(
                 subject="Congratulations on passing your driving test!",
                 body=(
                     "Congratulations! You passed your RTO driving test. "
-                    "Please share a quick review of your training and explore refresher/advanced courses."
+                    "Please share a quick review of your training and check your recommended next-course offer."
                 ),
-                payload={"review_id": review.id, "licence_case_id": case.id},
+                payload={
+                    "review_id": review.id,
+                    "licence_case_id": case.id,
+                    "offer_id": offer.id if offer else None,
+                },
                 idempotency_key=f"rto_passed:{attempt.id}",
             )
     elif data.outcome in (RTOTestOutcome.FAILED, RTOTestOutcome.ABSENT):
