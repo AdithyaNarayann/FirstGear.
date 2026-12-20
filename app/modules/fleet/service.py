@@ -149,13 +149,30 @@ def create_maintenance_record(
 
     now = utc_now()
     is_breakdown = data.maintenance_type == MaintenanceType.BREAKDOWN
+    has_future_window = (
+        data.scheduled_start_at is not None and data.scheduled_end_at is not None
+    )
+    sched_start = (
+        ensure_utc(data.scheduled_start_at, "scheduled_start_at")
+        if data.scheduled_start_at
+        else None
+    )
+    sched_end = (
+        ensure_utc(data.scheduled_end_at, "scheduled_end_at")
+        if data.scheduled_end_at
+        else None
+    )
+
+    mark_active_now = data.mark_vehicle_in_maintenance and (
+        not has_future_window or sched_start <= now
+    )
     status = (
         MaintenanceStatus.IN_PROGRESS
-        if data.mark_vehicle_in_maintenance
+        if mark_active_now
         else MaintenanceStatus.SCHEDULED
     )
 
-    if data.mark_vehicle_in_maintenance:
+    if mark_active_now:
         vehicle.availability_status = (
             VehicleAvailabilityStatus.BREAKDOWN
             if is_breakdown
@@ -164,17 +181,69 @@ def create_maintenance_record(
     if data.odometer_km is not None and data.odometer_km > vehicle.odometer_km:
         vehicle.odometer_km = data.odometer_km
 
+    avail_block = None
+    affected_ids: list[int] = []
+    if has_future_window and sched_start and sched_end:
+        avail_block = VehicleAvailabilityBlock(
+            vehicle_id=vehicle.id,
+            start_time=sched_start,
+            end_time=sched_end,
+            reason=f"{data.maintenance_type.value}: {data.description.strip()[:180]}",
+            created_by_id=actor_user.id,
+        )
+        db.add(avail_block)
+        db.flush()
+
+        from app.modules.notifications.service import enqueue_notification
+        from app.modules.scheduling.models import LessonBooking, LessonBookingStatus
+        from app.modules.students.models import Student
+
+        conflicting = db.scalars(
+            select(LessonBooking)
+            .where(
+                LessonBooking.vehicle_id == vehicle.id,
+                LessonBooking.status.in_(
+                    [LessonBookingStatus.SCHEDULED, LessonBookingStatus.RESCHEDULED]
+                ),
+                LessonBooking.effective_start_time < sched_end,
+                LessonBooking.end_time > sched_start,
+            )
+            .with_for_update()
+        ).all()
+        for b in conflicting:
+            b.needs_reassignment = True
+            affected_ids.append(b.id)
+            stu = db.get(Student, b.student_id) if b.student_id else None
+            if stu:
+                enqueue_notification(
+                    db,
+                    event_type="vehicle_maintenance_conflict",
+                    recipient_user_id=stu.user_id,
+                    recipient_address=stu.email or stu.phone,
+                    subject=f"Vehicle maintenance affects lesson {b.booking_number}",
+                    body=(
+                        f"Vehicle {vehicle.registration_number} is scheduled for maintenance "
+                        f"during your lesson {b.booking_number}. Reception will reassign a vehicle or slot."
+                    ),
+                    payload={"booking_id": b.id, "vehicle_id": vehicle.id},
+                    idempotency_key=f"maint_conflict:{avail_block.id}:{b.id}",
+                )
+
     record = VehicleMaintenanceRecord(
         vehicle_id=vehicle.id,
         maintenance_type=data.maintenance_type,
         status=status,
         is_breakdown=is_breakdown,
         reported_at=now,
+        scheduled_start_at=sched_start,
+        scheduled_end_at=sched_end,
         started_at=now if status == MaintenanceStatus.IN_PROGRESS else None,
         odometer_km=data.odometer_km,
+        estimated_cost=data.estimated_cost.quantize(Decimal("0.01")),
         cost=data.cost.quantize(Decimal("0.01")),
-        vendor_name=data.vendor_name,
+        vendor_name=data.vendor_name.strip() if data.vendor_name else None,
         description=data.description.strip(),
+        availability_block_id=avail_block.id if avail_block else None,
         reported_by_id=actor_user.id,
     )
     db.add(record)
@@ -190,10 +259,12 @@ def create_maintenance_record(
             "maintenance_id": record.id,
             "type": record.maintenance_type.value,
             "availability_status": vehicle.availability_status.value,
+            "affected_booking_ids": affected_ids,
         },
     )
     db.commit()
     db.refresh(record)
+    record.affected_booking_ids = affected_ids
     return record
 
 
@@ -213,6 +284,14 @@ def complete_maintenance_record(
     if record.status == MaintenanceStatus.COMPLETED:
         raise HTTPException(409, "Maintenance record is already completed")
 
+    if data.receipt_document_id is not None:
+        from app.modules.documents.models import Document
+
+        receipt_doc = db.get(Document, data.receipt_document_id)
+        if not receipt_doc:
+            raise HTTPException(404, "Receipt document not found")
+        record.receipt_document_id = receipt_doc.id
+
     vehicle = db.scalar(
         select(Vehicle).where(Vehicle.id == record.vehicle_id).with_for_update()
     )
@@ -227,9 +306,20 @@ def complete_maintenance_record(
         if vehicle and data.odometer_km > vehicle.odometer_km:
             vehicle.odometer_km = data.odometer_km
     if data.vendor_name is not None:
-        record.vendor_name = data.vendor_name
+        record.vendor_name = data.vendor_name.strip() if data.vendor_name else None
     if data.notes:
-        record.description = f"{record.description}\nCompletion notes: {data.notes.strip()}"
+        clean_notes = data.notes.strip()
+        record.completion_notes = clean_notes
+        record.description = f"{record.description}\nCompletion notes: {clean_notes}"
+
+    if record.availability_block_id is not None:
+        block = db.get(VehicleAvailabilityBlock, record.availability_block_id)
+        if block:
+            if block.start_time >= now:
+                db.delete(block)
+                record.availability_block_id = None
+            elif block.end_time > now:
+                block.end_time = now
 
     if vehicle:
         if data.next_service_due_date is not None:
@@ -353,9 +443,10 @@ def report_vehicle_breakdown(
             replacement = find_available_vehicle_for_slot(
                 db,
                 vehicle_type=vehicle.vehicle_type,
-                start_time=booking.start_time,
+                start_time=booking.effective_start_time,
                 end_time=booking.end_time,
                 exclude_vehicle_id=vehicle.id,
+                exclude_booking_id=booking.id,
             )
 
         if replacement:
@@ -386,6 +477,20 @@ def report_vehicle_breakdown(
                 payload={"booking_id": booking.id, "new_vehicle_id": replacement.id},
                 idempotency_key=f"breakdown:{maintenance.id}:booking:{booking.id}:reassigned",
             )
+            if instructor and (instructor.email or instructor.phone):
+                enqueue_notification(
+                    db,
+                    event_type="vehicle_breakdown_reassigned_instructor",
+                    recipient_user_id=instructor.user_id,
+                    recipient_address=instructor.email or instructor.phone,
+                    subject=f"Vehicle changed for lesson {booking.booking_number}",
+                    body=(
+                        f"Lesson {booking.booking_number} has moved from vehicle "
+                        f"{vehicle.registration_number} to replacement vehicle {replacement.registration_number}."
+                    ),
+                    payload={"booking_id": booking.id, "new_vehicle_id": replacement.id},
+                    idempotency_key=f"breakdown:{maintenance.id}:booking:{booking.id}:reassigned_inst",
+                )
         else:
             booking.needs_reassignment = True
             unassigned_ids.append(booking.id)

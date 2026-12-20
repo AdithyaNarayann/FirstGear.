@@ -102,9 +102,26 @@ class MaintenanceCreate(BaseModel):
     maintenance_type: MaintenanceType
     description: str = Field(min_length=2, max_length=2000)
     odometer_km: int | None = Field(default=None, ge=0)
+    estimated_cost: Decimal = Field(default=Decimal("0.00"), ge=0)
     cost: Decimal = Field(default=Decimal("0.00"), ge=0)
     vendor_name: str | None = Field(default=None, max_length=150)
+    scheduled_start_at: datetime | None = None
+    scheduled_end_at: datetime | None = None
     mark_vehicle_in_maintenance: bool = True
+
+    @model_validator(mode="after")
+    def validate_schedule_window(self):
+        if (self.scheduled_start_at is None) ^ (self.scheduled_end_at is None):
+            raise ValueError(
+                "Provide both scheduled_start_at and scheduled_end_at when scheduling a maintenance window"
+            )
+        if (
+            self.scheduled_start_at is not None
+            and self.scheduled_end_at is not None
+            and self.scheduled_end_at <= self.scheduled_start_at
+        ):
+            raise ValueError("scheduled_end_at must be after scheduled_start_at")
+        return self
 
 
 class MaintenanceCompleteRequest(BaseModel):
@@ -114,6 +131,7 @@ class MaintenanceCompleteRequest(BaseModel):
     notes: str | None = None
     next_service_due_date: date | None = None
     next_service_due_odometer_km: int | None = Field(default=None, ge=0)
+    receipt_document_id: int | None = None
     mark_vehicle_available: bool = True
 
 
@@ -124,12 +142,19 @@ class MaintenanceResponse(BaseModel):
     status: MaintenanceStatus
     is_breakdown: bool
     reported_at: datetime
+    scheduled_start_at: datetime | None = None
+    scheduled_end_at: datetime | None = None
     started_at: datetime | None
     completed_at: datetime | None
     odometer_km: int | None
+    estimated_cost: Decimal = Decimal("0.00")
     cost: Decimal
     vendor_name: str | None
     description: str
+    completion_notes: str | None = None
+    receipt_document_id: int | None = None
+    availability_block_id: int | None = None
+    affected_booking_ids: list[int] = Field(default_factory=list)
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

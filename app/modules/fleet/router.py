@@ -8,6 +8,7 @@ from app.core.dependencies import get_current_user, require_roles
 from app.core.pagination import paginate_query
 from app.db.session import get_db
 from app.modules.fleet.models import (
+    MaintenanceStatus,
     TrafficFine,
     Vehicle,
     VehicleAvailabilityStatus,
@@ -197,6 +198,23 @@ def list_vehicle_maintenance(
         select(VehicleMaintenanceRecord)
         .where(VehicleMaintenanceRecord.vehicle_id == vehicle_id)
         .order_by(VehicleMaintenanceRecord.reported_at.desc())
+    ).all()
+
+
+@router.get("/maintenance", response_model=list[MaintenanceResponse])
+def list_all_maintenance(
+    vehicle_id: int | None = None,
+    maintenance_status: MaintenanceStatus | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*OPS_ROLES)),
+):
+    query = select(VehicleMaintenanceRecord)
+    if vehicle_id is not None:
+        query = query.where(VehicleMaintenanceRecord.vehicle_id == vehicle_id)
+    if maintenance_status is not None:
+        query = query.where(VehicleMaintenanceRecord.status == maintenance_status)
+    return db.scalars(
+        query.order_by(VehicleMaintenanceRecord.reported_at.desc(), VehicleMaintenanceRecord.id.desc())
     ).all()
 
 

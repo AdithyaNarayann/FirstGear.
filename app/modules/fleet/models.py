@@ -206,6 +206,13 @@ class VehicleMaintenanceRecord(Base):
 
     __table_args__ = (
         CheckConstraint("cost >= 0", name="ck_maintenance_cost_nonneg"),
+        CheckConstraint(
+            "estimated_cost >= 0", name="ck_maintenance_estimated_cost_nonneg"
+        ),
+        CheckConstraint(
+            "scheduled_end_at IS NULL OR scheduled_start_at IS NULL OR scheduled_end_at > scheduled_start_at",
+            name="ck_maintenance_schedule_range_valid",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -241,6 +248,14 @@ class VehicleMaintenanceRecord(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+    scheduled_start_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    scheduled_end_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -251,6 +266,10 @@ class VehicleMaintenanceRecord(Base):
 
     odometer_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    estimated_cost: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), default=Decimal("0.00"), nullable=False
+    )
+
     cost: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), default=Decimal("0.00"), nullable=False
     )
@@ -258,6 +277,16 @@ class VehicleMaintenanceRecord(Base):
     vendor_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
 
     description: Mapped[str] = mapped_column(Text, nullable=False)
+
+    completion_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    receipt_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id"), nullable=True
+    )
+
+    availability_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vehicle_availability_blocks.id"), nullable=True
+    )
 
     reported_by_id: Mapped[int] = mapped_column(
         ForeignKey("users.id"), nullable=False
