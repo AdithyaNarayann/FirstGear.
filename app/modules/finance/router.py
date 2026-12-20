@@ -1,4 +1,8 @@
+import csv
+import io
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,7 +52,10 @@ def _visible_invoices_query(db: Session, user: User):
             query.join(Student, Student.id == Invoice.student_id)
             .join(StudentGuardian, StudentGuardian.student_id == Student.id)
             .join(Guardian, Guardian.id == StudentGuardian.guardian_id)
-            .where(Guardian.user_id == user.id)
+            .where(
+                Guardian.user_id == user.id,
+                StudentGuardian.can_view_payments.is_(True),
+            )
             .distinct()
         )
     raise HTTPException(403, "Not authorised to access financial records")
@@ -209,3 +216,65 @@ def get_payment_receipt(
         "reference_number": payment.reference_number,
         "invoice": serialized_inv,
     }
+
+
+@router.get("/export/invoices.csv")
+def export_invoices_csv(
+    student_id: int | None = None,
+    invoice_status: InvoiceStatus | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = _visible_invoices_query(db, current_user)
+    if student_id is not None:
+        query = query.where(Invoice.student_id == student_id)
+    if invoice_status is not None:
+        query = query.where(Invoice.status == invoice_status)
+
+    invoices = db.scalars(
+        query.order_by(Invoice.issued_at.desc(), Invoice.id.desc())
+    ).all()
+    rows = serialize_invoices_batch(db, list(invoices))
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Invoice Number",
+            "Issued At",
+            "Student Name",
+            "School Fee Subtotal (INR)",
+            "GST Tax (INR)",
+            "Govt/RTO Fee (INR)",
+            "Total Amount (INR)",
+            "Paid Amount (INR)",
+            "Refunded Amount (INR)",
+            "Outstanding Balance (INR)",
+            "Status",
+        ]
+    )
+    for inv in rows:
+        writer.writerow(
+            [
+                inv["invoice_number"],
+                inv["issued_at"].isoformat() if inv.get("issued_at") else "",
+                inv.get("student_name") or inv["student_id"],
+                inv["subtotal_amount"],
+                inv["tax_amount"],
+                inv["govt_fee_amount"],
+                inv["total_amount"],
+                inv["paid_amount"],
+                inv["refunded_amount"],
+                inv["outstanding_balance"],
+                inv["status"].value if hasattr(inv["status"], "value") else inv["status"],
+            ]
+        )
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="firstgear_invoices.csv"'
+        },
+    )

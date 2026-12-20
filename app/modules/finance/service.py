@@ -41,7 +41,7 @@ from app.modules.finance.schemas import (
 )
 from app.modules.identity.models import User
 from app.modules.notifications.service import enqueue_notification
-from app.modules.students.models import Student
+from app.modules.students.models import Guardian, Student, StudentGuardian
 
 TWO_PLACES = Decimal("0.01")
 
@@ -140,6 +140,9 @@ def _build_invoice_with_lines(
     if not student:
         raise HTTPException(404, "Student not found")
 
+    from app.modules.settings.service import get_school_settings
+
+    school_cfg = get_school_settings(db)
     subtotal_school = Decimal("0.00")
     tax_total = Decimal("0.00")
     govt_total = Decimal("0.00")
@@ -162,7 +165,7 @@ def _build_invoice_with_lines(
                 rate = _q(
                     item.tax_rate_percent
                     if item.tax_rate_percent is not None
-                    else settings.DEFAULT_TAX_RATE_PERCENT
+                    else school_cfg.default_tax_rate_percent
                 )
                 line_tax = _q(line_sub * rate / Decimal("100.00"))
             else:
@@ -296,17 +299,37 @@ def create_invoice_from_enrollment(
         else RevenueCategory.COURSE_FEE
     )
 
-    lines = [
-        InvoiceLineItemInput(
-            category=category,
-            description=f"{enrollment.course_name_snapshot} ({enrollment.enrollment_number})",
-            quantity=enrollment.quantity,
-            unit_price=enrollment.unit_price_snapshot,
-            is_govt_fee=False,
-            is_taxable=data.is_taxable,
-            tax_rate_percent=data.tax_rate_percent,
+    included_govt_unit = _q(
+        min(enrollment.included_govt_fee_snapshot, enrollment.unit_price_snapshot)
+    )
+    school_unit = _q(enrollment.unit_price_snapshot - included_govt_unit)
+
+    lines: list[InvoiceLineItemInput] = []
+    if school_unit > Decimal("0.00"):
+        lines.append(
+            InvoiceLineItemInput(
+                category=category,
+                description=f"{enrollment.course_name_snapshot} ({enrollment.enrollment_number}) - School Training Fee",
+                quantity=enrollment.quantity,
+                unit_price=school_unit,
+                is_govt_fee=False,
+                is_taxable=data.is_taxable,
+                tax_rate_percent=data.tax_rate_percent,
+            )
         )
-    ]
+
+    if included_govt_unit > Decimal("0.00"):
+        lines.append(
+            InvoiceLineItemInput(
+                category=RevenueCategory.GOVT_RTO_FEE,
+                description="Included Government RTO Licence & Test Fee Allocation",
+                quantity=enrollment.quantity,
+                unit_price=included_govt_unit,
+                is_govt_fee=True,
+                is_taxable=False,
+                tax_rate_percent=Decimal("0.00"),
+            )
+        )
 
     if data.govt_rto_fee_amount > Decimal("0.00"):
         lines.append(
@@ -467,7 +490,10 @@ def record_payment(
                 .with_for_update()
             )
             if enrollment and enrollment.status == EnrollmentStatus.PENDING_PAYMENT:
-                required_ratio = settings.MIN_ACTIVATION_PAYMENT_PERCENT / Decimal("100.00")
+                from app.modules.settings.service import get_school_settings
+
+                min_pct = get_school_settings(db).min_activation_payment_percent
+                required_ratio = min_pct / Decimal("100.00")
                 min_required = _q(invoice.total_amount * required_ratio)
                 if new_net_paid >= min_required:
                     activate_enrollment(
@@ -509,6 +535,30 @@ def record_payment(
                 },
                 idempotency_key=f"payment_receipt:{payment.id}",
             )
+            permitted_guardians = db.scalars(
+                select(Guardian)
+                .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+                .where(
+                    StudentGuardian.student_id == student.id,
+                    StudentGuardian.can_receive_notifications.is_(True),
+                    StudentGuardian.can_view_payments.is_(True),
+                )
+            ).all()
+            for g in permitted_guardians:
+                enqueue_notification(
+                    db,
+                    event_type="payment_receipt_guardian",
+                    recipient_user_id=g.user_id,
+                    recipient_address=g.email or g.phone,
+                    subject=f"Payment receipt {payment.receipt_number} ({student.full_name})",
+                    body=(
+                        f"Payment of INR {payment.amount} received via {payment.payment_method.value} "
+                        f"for {student.full_name}'s invoice {invoice.invoice_number}. "
+                        f"Remaining balance: INR {new_outstanding}."
+                    ),
+                    payload={"payment_id": payment.id, "student_id": student.id},
+                    idempotency_key=f"payment_receipt:{payment.id}:guardian:{g.id}",
+                )
 
         record_audit(
             db,
