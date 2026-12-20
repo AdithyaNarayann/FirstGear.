@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+import logging
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request
@@ -12,10 +15,45 @@ from app.core.exceptions import register_exception_handlers
 from app.db import models as _all_models  # noqa: F401
 from app.db.session import get_db
 
+logger = logging.getLogger("firstgear.app")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    worker_task: asyncio.Task | None = None
+    if settings.ENABLE_EMBEDDED_WORKER:
+        from app.cli.notification_worker import run_worker_cycle
+
+        async def _embedded_worker_loop() -> None:
+            interval = max(5, settings.WORKER_POLL_INTERVAL_SECONDS)
+            while True:
+                try:
+                    await asyncio.to_thread(run_worker_cycle)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Embedded notification worker cycle failed")
+                await asyncio.sleep(interval)
+
+        worker_task = asyncio.create_task(_embedded_worker_loop())
+        logger.info("Embedded advisory-locked notification worker loop started")
+
+    try:
+        yield
+    finally:
+        if worker_task is not None:
+            worker_task.cancel()
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                pass
+
+
 app = FastAPI(
     title="FirstGear Driving School API",
     description="Unified backend for FirstGear Driving School Management System (Pune)",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
