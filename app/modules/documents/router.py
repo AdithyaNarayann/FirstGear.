@@ -14,9 +14,13 @@ from app.modules.documents.schemas import (
     DocumentResponse,
     DocumentVerifyRequest,
     ESignEnrollmentRequest,
+    EnrollmentTermsResponse,
+    StudentKycStatusResponse,
 )
 from app.modules.documents.service import (
     get_authorized_document,
+    get_enrollment_terms_summary,
+    get_student_kyc_status,
     list_accessible_documents,
     record_enrollment_esign,
     upload_document,
@@ -41,6 +45,7 @@ async def upload(
     document_type: DocumentType = Form(...),
     expiry_date: date | None = Form(default=None),
     notes: str | None = Form(default=None),
+    replace_existing: bool = Form(default=False),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -54,6 +59,32 @@ async def upload(
         expiry_date=expiry_date,
         notes=notes,
         actor_user=current_user,
+        replace_existing=replace_existing,
+    )
+
+
+@router.get("/students/{student_id}/kyc-status", response_model=StudentKycStatusResponse)
+def read_student_kyc_status(
+    student_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_student_kyc_status(
+        db, student_id=student_id, actor_user=current_user
+    )
+
+
+@router.get(
+    "/enrollments/{enrollment_id}/terms",
+    response_model=EnrollmentTermsResponse,
+)
+def get_enrollment_terms(
+    enrollment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_enrollment_terms_summary(
+        db, enrollment_id=enrollment_id, actor_user=current_user
     )
 
 

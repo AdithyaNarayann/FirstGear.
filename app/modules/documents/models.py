@@ -134,6 +134,16 @@ class Document(Base):
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    signer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+
+    terms_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+    signed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    signature_channel: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
     uploaded_by_id: Mapped[int] = mapped_column(
         ForeignKey("users.id"), nullable=False
     )

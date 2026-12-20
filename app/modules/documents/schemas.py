@@ -29,6 +29,10 @@ class DocumentResponse(BaseModel):
     rejection_reason: str | None
     expiry_date: date | None
     notes: str | None
+    signer_name: str | None = None
+    terms_version: str | None = None
+    signed_at: datetime | None = None
+    signature_channel: str | None = None
     uploaded_by_id: int
     created_at: datetime
 
@@ -42,5 +46,41 @@ class DocumentVerifyRequest(BaseModel):
 
 class ESignEnrollmentRequest(BaseModel):
     signer_name: str = Field(min_length=2, max_length=150)
-    accepted_terms: bool = True
-    signature_token: str | None = Field(default=None, max_length=200)
+    accepted_terms: bool
+    terms_version: str = Field(default="FG-ENR-TERMS-v2026.1", min_length=2, max_length=40)
+    signature_channel: str = Field(default="student_portal", pattern="^(student_portal|in_person_kiosk)$")
+    signature_data_url: str = Field(min_length=32)
+
+
+class EnrollmentTermsResponse(BaseModel):
+    enrollment_id: int
+    enrollment_number: str
+    student_id: int
+    student_name: str
+    course_name: str
+    total_price: str
+    included_govt_fee: str
+    terms_version: str
+    terms_text: str
+    already_signed: bool
+    signed_document_id: int | None = None
+    signed_at: datetime | None = None
+    signer_name: str | None = None
+
+
+class StudentKycSlot(BaseModel):
+    document_type: DocumentType
+    label: str
+    status: str  # valid | expired | pending | rejected | missing
+    needs_collection: bool
+    document_id: int | None = None
+    original_filename: str | None = None
+    expiry_date: date | None = None
+    rejection_reason: str | None = None
+
+
+class StudentKycStatusResponse(BaseModel):
+    student_id: int
+    student_name: str
+    ready_for_enrolment_kyc: bool
+    slots: list[StudentKycSlot]
