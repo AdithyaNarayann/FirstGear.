@@ -172,23 +172,76 @@ class SchoolHoliday(Base):
     )
 
 
+class Classroom(Base):
+    """Physical classroom or theory room used for non-driving sessions."""
+
+    __tablename__ = "classrooms"
+
+    __table_args__ = (
+        CheckConstraint("capacity > 0", name="ck_classroom_capacity_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    code: Mapped[str] = mapped_column(
+        String(40), unique=True, nullable=False, index=True
+    )
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    capacity: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+
+    location: Mapped[str | None] = mapped_column(String(150), nullable=True)
+
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
 class LessonBooking(Base):
     __tablename__ = "lesson_bookings"
 
     __table_args__ = (
         CheckConstraint("end_time > start_time", name="ck_booking_range_valid"),
+        CheckConstraint(
+            "effective_start_time <= start_time",
+            name="ck_booking_effective_start_valid",
+        ),
+        CheckConstraint(
+            "pickup_buffer_minutes >= 0",
+            name="ck_booking_pickup_buffer_nonneg",
+        ),
+        CheckConstraint(
+            "NOT (vehicle_id IS NOT NULL AND classroom_id IS NOT NULL)",
+            name="ck_booking_single_resource_kind",
+        ),
+        CheckConstraint(
+            "classroom_id IS NULL OR session_type IN ('road_signs_class', 'theory_class')",
+            name="ck_booking_classroom_session_type",
+        ),
         ExcludeConstraint(
             ("instructor_id", "="),
-            (text("tstzrange(start_time, end_time, '[)')"), "&&"),
+            (text("tstzrange(effective_start_time, end_time, '[)')"), "&&"),
             name="excl_booking_instructor_overlap",
             using="gist",
             where=text(
-                "instructor_id IS NOT NULL AND status IN ('scheduled', 'rescheduled', 'in_progress')"
+                "instructor_id IS NOT NULL AND classroom_id IS NULL AND status IN ('scheduled', 'rescheduled', 'in_progress')"
             ),
         ),
         ExcludeConstraint(
             ("vehicle_id", "="),
-            (text("tstzrange(start_time, end_time, '[)')"), "&&"),
+            (text("tstzrange(effective_start_time, end_time, '[)')"), "&&"),
             name="excl_booking_vehicle_overlap",
             using="gist",
             where=text(
@@ -245,6 +298,18 @@ class LessonBooking(Base):
 
     vehicle_id: Mapped[int | None] = mapped_column(
         ForeignKey("vehicles.id"), nullable=True, index=True
+    )
+
+    classroom_id: Mapped[int | None] = mapped_column(
+        ForeignKey("classrooms.id"), nullable=True, index=True
+    )
+
+    pickup_buffer_minutes: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+
+    effective_start_time: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
     )
 
     start_time: Mapped[datetime] = mapped_column(
@@ -351,6 +416,8 @@ class LessonBookingEvent(Base):
 
     previous_vehicle_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     new_vehicle_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    previous_classroom_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    new_classroom_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 

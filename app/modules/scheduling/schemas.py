@@ -29,6 +29,15 @@ class ShiftCreate(BaseModel):
         return self
 
 
+class ShiftUpdate(BaseModel):
+    shift_type: ShiftType | None = None
+    day_of_week: int | None = Field(default=None, ge=0, le=6)
+    shift_date: date | None = None
+    start_time: time | None = None
+    end_time: time | None = None
+    is_active: bool | None = None
+
+
 class ShiftResponse(BaseModel):
     id: int
     instructor_id: int
@@ -104,11 +113,41 @@ class HolidayResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ClassroomCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=40)
+    name: str = Field(min_length=2, max_length=120)
+    capacity: int = Field(default=12, ge=1, le=200)
+    location: str | None = Field(default=None, max_length=150)
+    notes: str | None = None
+
+
+class ClassroomUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    capacity: int | None = Field(default=None, ge=1, le=200)
+    location: str | None = Field(default=None, max_length=150)
+    is_active: bool | None = None
+    notes: str | None = None
+
+
+class ClassroomResponse(BaseModel):
+    id: int
+    code: str
+    name: str
+    capacity: int
+    location: str | None
+    is_active: bool
+    notes: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class AvailableSlotItem(BaseModel):
     start_time: datetime
     end_time: datetime
     available_instructor_ids: list[int]
     available_vehicle_ids: list[int]
+    available_classroom_ids: list[int] = Field(default_factory=list)
 
 
 class BookingCreate(BaseModel):
@@ -117,7 +156,8 @@ class BookingCreate(BaseModel):
     start_time: datetime
     instructor_id: int | None = None
     vehicle_id: int | None = None
-    pickup_required: bool = False
+    classroom_id: int | None = None
+    pickup_required: bool | None = None
     pickup_address: str | None = None
     preferred_instructor_gender: InstructorGender | None = None
 
@@ -126,7 +166,22 @@ class BookingRescheduleRequest(BaseModel):
     new_start_time: datetime
     instructor_id: int | None = None
     vehicle_id: int | None = None
+    classroom_id: int | None = None
+    auto_select_vehicle: bool = False
     notes: str | None = None
+
+
+class BookingReassignRequest(BaseModel):
+    instructor_id: int | None = None
+    vehicle_id: int | None = None
+    classroom_id: int | None = None
+    new_start_time: datetime | None = None
+    notes: str | None = None
+
+
+class BookingPickupUpdate(BaseModel):
+    pickup_required: bool
+    pickup_address: str | None = None
 
 
 class BookingCancelRequest(BaseModel):
@@ -148,6 +203,10 @@ class BookingResponse(BaseModel):
     instructor_name: str | None = None
     vehicle_id: int | None
     vehicle_label: str | None = None
+    classroom_id: int | None = None
+    classroom_label: str | None = None
+    pickup_buffer_minutes: int = 0
+    effective_start_time: datetime | None = None
     start_time: datetime
     end_time: datetime
     status: LessonBookingStatus
@@ -170,6 +229,39 @@ class BookingListResponse(BaseModel):
     items: list[BookingResponse]
 
 
+class BookingContextEvaluationSummary(BaseModel):
+    booking_id: int
+    booking_number: str | None = None
+    recorded_at: datetime
+    overall_rating: int
+    summary_notes: str
+    weak_areas: str | None = None
+    improvement_areas: str | None = None
+    recommended_next_practice: str | None = None
+
+
+class BookingContextSkillSummary(BaseModel):
+    skill_id: int
+    skill_name: str
+    category: str | None = None
+    latest_rating: int
+    sessions_practised: int
+    weak_area_flagged: bool
+
+
+class BookingContextResponse(BaseModel):
+    booking: BookingResponse
+    student_id: int | None = None
+    student_name: str | None = None
+    student_phone: str | None = None
+    pickup_required: bool
+    pickup_address: str | None = None
+    remaining_component_credits: int | None = None
+    component_name: str | None = None
+    recent_evaluations: list[BookingContextEvaluationSummary] = Field(default_factory=list)
+    skill_summaries: list[BookingContextSkillSummary] = Field(default_factory=list)
+
+
 class BookingEventResponse(BaseModel):
     id: int
     booking_id: int
@@ -183,6 +275,8 @@ class BookingEventResponse(BaseModel):
     new_instructor_id: int | None
     previous_vehicle_id: int | None
     new_vehicle_id: int | None
+    previous_classroom_id: int | None = None
+    new_classroom_id: int | None = None
     notes: str | None
     created_at: datetime
 

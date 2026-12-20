@@ -6,25 +6,34 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_roles
 from app.core.pagination import paginate_query
+from app.core.timezone import local_date_bounds_to_utc, local_date_range_to_utc
 from app.db.session import get_db
 from app.modules.identity.models import User, UserRole
 from app.modules.instructors.models import Instructor, VehicleCategory
 from app.modules.scheduling.models import (
+    Classroom,
     InstructorLeave,
     InstructorShift,
     LessonBooking,
     LessonBookingEvent,
     LessonBookingStatus,
+    LessonSessionType,
     SchoolHoliday,
 )
 from app.modules.scheduling.schemas import (
     AvailableSlotItem,
     BookingCancelRequest,
+    BookingContextResponse,
     BookingCreate,
     BookingEventResponse,
     BookingListResponse,
+    BookingPickupUpdate,
+    BookingReassignRequest,
     BookingRescheduleRequest,
     BookingResponse,
+    ClassroomCreate,
+    ClassroomResponse,
+    ClassroomUpdate,
     HolidayCreate,
     HolidayResponse,
     InstructorLeaveSelfRequest,
@@ -33,18 +42,27 @@ from app.modules.scheduling.schemas import (
     LeaveReviewRequest,
     ShiftCreate,
     ShiftResponse,
+    ShiftUpdate,
 )
 from app.modules.scheduling.service import (
     cancel_lesson_booking,
+    create_classroom,
     create_holiday,
     create_leave,
     create_lesson_booking,
     create_shift,
+    deactivate_shift,
+    delete_holiday,
     get_available_slots,
+    get_booking_context,
+    reassign_lesson_booking,
     request_instructor_leave,
     reschedule_lesson_booking,
     review_instructor_leave,
     serialize_bookings_batch,
+    update_booking_pickup,
+    update_classroom,
+    update_shift,
 )
 from app.modules.students.models import Guardian, Student, StudentGuardian
 
@@ -73,7 +91,7 @@ def _visible_bookings_query(db: Session, user: User):
             .join(Guardian, Guardian.id == StudentGuardian.guardian_id)
             .where(
                 Guardian.user_id == user.id,
-                StudentGuardian.can_view_progress.is_(True),
+                StudentGuardian.can_view_bookings.is_(True),
             )
             .distinct()
         )
@@ -106,6 +124,56 @@ def list_shifts(
     return db.scalars(
         query.order_by(InstructorShift.instructor_id.asc(), InstructorShift.day_of_week.asc())
     ).all()
+
+
+@router.patch("/shifts/{shift_id}", response_model=ShiftResponse)
+def patch_shift(
+    shift_id: int,
+    data: ShiftUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+):
+    return update_shift(db, shift_id, data, current_user)
+
+
+@router.delete("/shifts/{shift_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_shift(
+    shift_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+):
+    deactivate_shift(db, shift_id, current_user)
+
+
+@router.get("/classrooms", response_model=list[ClassroomResponse])
+def list_classrooms(
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = select(Classroom)
+    if not include_inactive:
+        query = query.where(Classroom.is_active.is_(True))
+    return db.scalars(query.order_by(Classroom.id.asc())).all()
+
+
+@router.post("/classrooms", response_model=ClassroomResponse, status_code=201)
+def add_classroom(
+    data: ClassroomCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+):
+    return create_classroom(db, data, current_user)
+
+
+@router.patch("/classrooms/{classroom_id}", response_model=ClassroomResponse)
+def patch_classroom(
+    classroom_id: int,
+    data: ClassroomUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+):
+    return update_classroom(db, classroom_id, data, current_user)
 
 
 @router.post("/leaves", response_model=LeaveResponse, status_code=201)
@@ -178,6 +246,15 @@ def list_holidays(
     ).all()
 
 
+@router.delete("/holidays/{holiday_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_holiday(
+    holiday_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN)),
+):
+    delete_holiday(db, holiday_id, current_user)
+
+
 # --------------------------------------------------
 # AVAILABILITY & BOOKINGS
 # --------------------------------------------------
@@ -188,9 +265,12 @@ def available_slots(
     target_date: date,
     duration_minutes: int = Query(default=45, ge=15, le=120),
     vehicle_category: VehicleCategory = VehicleCategory.DUAL_CONTROL_CAR,
+    session_type: LessonSessionType | None = None,
+    classroom_id: int | None = None,
     gender_preference: str | None = None,
     instructor_id: int | None = None,
     vehicle_id: int | None = None,
+    pickup_required: bool = False,
     slot_step_minutes: int = Query(default=30, ge=15, le=60),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -200,9 +280,12 @@ def available_slots(
         target_date=target_date,
         duration_minutes=duration_minutes,
         vehicle_category=vehicle_category,
+        session_type=session_type,
+        classroom_id=classroom_id,
         gender_preference=gender_preference,
         instructor_id=instructor_id,
         vehicle_id=vehicle_id,
+        pickup_required=pickup_required,
         slot_step_minutes=slot_step_minutes,
     )
 
@@ -219,7 +302,8 @@ def book_lesson(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
 ):
-    return create_lesson_booking(db, data, current_user)
+    booking = create_lesson_booking(db, data, current_user)
+    return serialize_bookings_batch(db, [booking])[0]
 
 
 @router.get("/bookings", response_model=BookingListResponse)
@@ -228,8 +312,12 @@ def list_bookings(
     instructor_id: int | None = None,
     vehicle_id: int | None = None,
     booking_status: LessonBookingStatus | None = None,
+    needs_reassignment: bool | None = None,
+    target_date: date | None = Query(default=None, alias="date"),
+    start_date: date | None = None,
+    end_date: date | None = None,
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -242,6 +330,25 @@ def list_bookings(
         query = query.where(LessonBooking.vehicle_id == vehicle_id)
     if booking_status is not None:
         query = query.where(LessonBooking.status == booking_status)
+    if needs_reassignment is not None:
+        query = query.where(LessonBooking.needs_reassignment.is_(needs_reassignment))
+    if target_date is not None:
+        d_start, d_end = local_date_bounds_to_utc(target_date)
+        query = query.where(
+            LessonBooking.start_time >= d_start,
+            LessonBooking.start_time < d_end,
+        )
+    elif start_date is not None or end_date is not None:
+        s_d = start_date or end_date
+        e_d = end_date or start_date
+        assert s_d is not None and e_d is not None
+        if e_d < s_d:
+            raise HTTPException(422, "end_date must be on or after start_date")
+        r_start, r_end = local_date_range_to_utc(s_d, e_d)
+        query = query.where(
+            LessonBooking.start_time >= r_start,
+            LessonBooking.start_time < r_end,
+        )
 
     query = query.order_by(LessonBooking.start_time.desc(), LessonBooking.id.desc())
     total, items = paginate_query(db, query, page=page, page_size=page_size)
@@ -265,6 +372,15 @@ def get_booking(
     if not booking:
         raise HTTPException(404, "Booking not found")
     return serialize_bookings_batch(db, [booking])[0]
+
+
+@router.get("/bookings/{booking_id}/context", response_model=BookingContextResponse)
+def booking_context(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_booking_context(db, booking_id=booking_id, actor_user=current_user)
 
 
 @router.get("/bookings/{booking_id}/events", response_model=list[BookingEventResponse])
@@ -294,9 +410,38 @@ def reschedule_booking(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
 ):
-    return reschedule_lesson_booking(
+    booking = reschedule_lesson_booking(
         db, booking_id=booking_id, data=data, actor_user=current_user
     )
+    return serialize_bookings_batch(db, [booking])[0]
+
+
+@router.post("/bookings/{booking_id}/reassign", response_model=BookingResponse)
+def reassign_booking(
+    booking_id: int,
+    data: BookingReassignRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+):
+    booking = reassign_lesson_booking(
+        db, booking_id=booking_id, data=data, actor_user=current_user
+    )
+    return serialize_bookings_batch(db, [booking])[0]
+
+
+@router.patch("/bookings/{booking_id}/pickup", response_model=BookingResponse)
+def patch_booking_pickup(
+    booking_id: int,
+    data: BookingPickupUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
+    ),
+):
+    booking = update_booking_pickup(
+        db, booking_id=booking_id, data=data, actor_user=current_user
+    )
+    return serialize_bookings_batch(db, [booking])[0]
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=BookingResponse)
@@ -308,6 +453,7 @@ def cancel_booking(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
 ):
-    return cancel_lesson_booking(
+    booking = cancel_lesson_booking(
         db, booking_id=booking_id, data=data, actor_user=current_user
     )
+    return serialize_bookings_batch(db, [booking])[0]
