@@ -8,14 +8,24 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, require_roles
 from app.db.session import get_db
 from app.modules.audit.service import record_audit
-from app.modules.courses.models import Course, CourseComponent
+from app.modules.courses.models import Course, CourseComponent, CourseOfferStatus
 from app.modules.courses.schemas import (
     CourseComponentCreate,
     CourseComponentResponse,
     CourseComponentUpdate,
     CourseCreate,
+    CourseOfferCreate,
+    CourseOfferFollowUpRequest,
+    CourseOfferRespondRequest,
+    CourseOfferResponse,
     CourseResponse,
     CourseUpdate,
+)
+from app.modules.courses.service import (
+    create_course_offer,
+    follow_up_course_offer,
+    list_course_offers,
+    respond_to_course_offer,
 )
 from app.modules.identity.models import User, UserRole
 
@@ -42,6 +52,7 @@ def serialize_courses_batch(db: Session, courses: list[Course]) -> list[dict]:
             "name": course.name,
             "description": course.description,
             "price": course.price,
+            "included_govt_fee_amount": course.included_govt_fee_amount,
             "currency": course.currency,
             "pricing_model": course.pricing_model,
             "is_active": course.is_active,
@@ -66,6 +77,57 @@ def list_courses(
         query = query.where(Course.is_active.is_(True))
     courses = db.scalars(query.order_by(Course.name)).all()
     return serialize_courses_batch(db, list(courses))
+
+
+@router.get("/offers", response_model=list[CourseOfferResponse])
+def get_course_offers(
+    student_id: int | None = None,
+    offer_status: CourseOfferStatus | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return list_course_offers(
+        db, actor_user=current_user, student_id=student_id, status_filter=offer_status
+    )
+
+
+@router.post("/offers", response_model=CourseOfferResponse, status_code=201)
+def add_course_offer(
+    data: CourseOfferCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST)
+    ),
+):
+    return create_course_offer(db, data, current_user)
+
+
+@router.post("/offers/{offer_id}/respond", response_model=CourseOfferResponse)
+def respond_offer(
+    offer_id: int,
+    data: CourseOfferRespondRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
+    ),
+):
+    return respond_to_course_offer(
+        db, offer_id=offer_id, data=data, actor_user=current_user
+    )
+
+
+@router.patch("/offers/{offer_id}/follow-up", response_model=CourseOfferResponse)
+def follow_up_offer(
+    offer_id: int,
+    data: CourseOfferFollowUpRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST)
+    ),
+):
+    return follow_up_course_offer(
+        db, offer_id=offer_id, data=data, actor_user=current_user
+    )
 
 
 @router.get("/{course_id}", response_model=CourseResponse)
@@ -96,6 +158,7 @@ def create_course(
         name=data.name.strip(),
         description=data.description,
         price=data.price,
+        included_govt_fee_amount=data.included_govt_fee_amount,
         pricing_model=data.pricing_model,
         currency="INR",
         is_active=True,
@@ -157,6 +220,11 @@ def update_course(
     previous = {k: getattr(course, k) for k in updates}
     for field, value in updates.items():
         setattr(course, field, value)
+
+    if course.included_govt_fee_amount > course.price:
+        raise HTTPException(
+            422, "included_govt_fee_amount cannot exceed course price"
+        )
 
     record_audit(
         db,

@@ -62,6 +62,10 @@ class Course(Base):
 
     __table_args__ = (
         CheckConstraint("price > 0", name="ck_course_price_positive"),
+        CheckConstraint(
+            "included_govt_fee_amount >= 0 AND included_govt_fee_amount <= price",
+            name="ck_course_included_govt_fee_valid",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -75,6 +79,10 @@ class Course(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+
+    included_govt_fee_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), default=Decimal("0.00"), nullable=False
+    )
 
     currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
 
@@ -170,6 +178,10 @@ class Enrollment(Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     total_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+
+    included_govt_fee_snapshot: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), default=Decimal("0.00"), nullable=False
+    )
 
     status: Mapped[EnrollmentStatus] = mapped_column(
         Enum(
@@ -341,5 +353,97 @@ class ExtraLessonPurchase(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
+        nullable=False,
+    )
+
+
+from sqlalchemy import Index as _SAIndex, text as _sa_text
+
+
+class CourseOfferStatus(str, enum.Enum):
+    OFFERED = "offered"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CONVERTED = "converted"
+
+
+class CourseOffer(Base):
+    """Structured next-course recommendation generated after passing the driving test."""
+
+    __tablename__ = "course_offers"
+
+    __table_args__ = (
+        _SAIndex(
+            "uq_active_course_offer_per_student_course",
+            "student_id",
+            "recommended_course_id",
+            unique=True,
+            postgresql_where=_sa_text("status IN ('offered', 'accepted')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id"), nullable=False, index=True
+    )
+
+    source_enrollment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("enrollments.id"), nullable=True, index=True
+    )
+
+    source_licence_case_id: Mapped[int | None] = mapped_column(
+        ForeignKey("licence_cases.id"), nullable=True
+    )
+
+    recommended_course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id"), nullable=False, index=True
+    )
+
+    status: Mapped[CourseOfferStatus] = mapped_column(
+        Enum(
+            CourseOfferStatus,
+            name="course_offer_status",
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        default=CourseOfferStatus.OFFERED,
+        nullable=False,
+    )
+
+    offer_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    staff_follow_up_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    offered_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
+
+    responded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
+
+    converted_enrollment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("enrollments.id"), nullable=True
+    )
+
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    responded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
         nullable=False,
     )

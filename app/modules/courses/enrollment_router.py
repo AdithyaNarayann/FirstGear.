@@ -57,7 +57,11 @@ def visible_enrollment_query(db: Session, user: User):
             .join(Guardian, Guardian.id == StudentGuardian.guardian_id)
             .where(
                 Guardian.user_id == user.id,
-                StudentGuardian.can_view_progress.is_(True),
+                (
+                    StudentGuardian.can_view_progress.is_(True)
+                    | StudentGuardian.can_view_bookings.is_(True)
+                    | StudentGuardian.can_view_payments.is_(True)
+                ),
             )
             .distinct()
         )
@@ -111,6 +115,7 @@ def _serialize_enrollments_batch(db: Session, enrollments: list[Enrollment]) -> 
             "course_code_snapshot": e.course_code_snapshot,
             "course_name_snapshot": e.course_name_snapshot,
             "unit_price_snapshot": e.unit_price_snapshot,
+            "included_govt_fee_snapshot": e.included_govt_fee_snapshot,
             "quantity": e.quantity,
             "total_price": e.total_price,
             "status": e.status,
