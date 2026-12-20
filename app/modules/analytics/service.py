@@ -335,6 +335,9 @@ def get_owner_dashboard(
     licence_service_revenue = cat_map.get(
         RevenueCategory.LICENCE_SERVICE, Decimal("0.00")
     )
+    refresher_lesson_revenue = cat_map.get(
+        RevenueCategory.REFRESHER_LESSON, Decimal("0.00")
+    )
 
     # 5. Costs & Operating Summary (never misrepresent revenue as profit)
     vehicle_operating_costs = _q(
@@ -476,6 +479,7 @@ def get_owner_dashboard(
             "outstanding_receivables_total": outstanding_total,
             "extra_lesson_revenue_billed": extra_lesson_revenue,
             "licence_service_revenue_billed": licence_service_revenue,
+            "refresher_lesson_revenue_billed": refresher_lesson_revenue,
             "revenue_per_course": revenue_per_course,
             "revenue_by_payment_method": revenue_by_payment_method,
         },
