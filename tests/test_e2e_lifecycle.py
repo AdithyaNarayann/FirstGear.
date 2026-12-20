@@ -191,10 +191,38 @@ def test_complete_29_step_learner_lifecycle_e2e(client):
     enr_id = enr["id"]
     assert Decimal(enr["total_price"]) == Decimal("7500.00")
 
+    terms = client.get(
+        f"/api/v1/documents/enrollments/{enr_id}/terms", headers=student_hdrs
+    )
+    assert terms.status_code == 200
+    assert terms.json()["already_signed"] is False
+
+    import base64
+    import struct
+    import zlib
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack("!IIBBBBB", 64, 32, 8, 2, 0, 0, 0)
+    raw_scanlines = b"".join(
+        b"\x00" + bytes(((x * 7 + y * 13) % 251) for x in range(64 * 3))
+        for y in range(32)
+    )
+    idat = zlib.compress(raw_scanlines)
+    sample_png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    sig_data_url = "data:image/png;base64," + base64.b64encode(sample_png).decode("ascii")
+
     assert (
         client.post(
             f"/api/v1/documents/enrollments/{enr_id}/e-sign",
-            json={"signer_name": "Aditi Kulkarni", "accepted_terms": True},
+            json={
+                "signer_name": "Aditi Kulkarni",
+                "accepted_terms": True,
+                "terms_version": terms.json()["terms_version"],
+                "signature_channel": "student_portal",
+                "signature_data_url": sig_data_url,
+            },
             headers=student_hdrs,
         ).status_code
         == 201

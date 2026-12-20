@@ -157,17 +157,29 @@ def test_notification_outbox_failure_and_retry_and_document_validation(client, T
         res_fail = process_due_notifications(
             db, provider=UnconfiguredExternalProvider()
         )
-        assert res_fail["failed"] == 1
+        assert res_fail["retry_scheduled"] == 1
         refreshed = db.get(NotificationOutbox, notif_id)
-        assert refreshed.status == NotificationStatus.FAILED
+        assert refreshed.status == NotificationStatus.RETRY_SCHEDULED
         assert refreshed.attempts == 1
         assert refreshed.last_error is not None
+
+        # Exhaust remaining retries cleanly -> moves to FAILED
+        for _ in range(2):
+            refreshed.scheduled_for = refreshed.scheduled_for.replace(year=2020)
+            db.commit()
+            res_exhaust = process_due_notifications(
+                db, provider=UnconfiguredExternalProvider()
+            )
+        refreshed = db.get(NotificationOutbox, notif_id)
+        assert res_exhaust["failed"] == 1
+        assert refreshed.status == NotificationStatus.FAILED
+        assert refreshed.attempts == 3
 
         res_ok = retry_notification(
             db, notif_id, provider=LoggingNotificationProvider()
         )
         assert res_ok.status == NotificationStatus.SENT
-        assert res_ok.attempts == 2
+        assert res_ok.attempts == 4
         assert res_ok.last_error is None
     finally:
         db.close()
