@@ -14,4 +14,5 @@ from app.modules.licensing import models as licensing_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.payroll import models as payroll_models  # noqa: F401
 from app.modules.scheduling import models as scheduling_models  # noqa: F401
+from app.modules.settings import models as settings_models  # noqa: F401
 from app.modules.students import models as students_models  # noqa: F401
