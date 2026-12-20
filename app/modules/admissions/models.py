@@ -14,6 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.students.models import GenderPreference
 
 
 class EnquirySource(str, enum.Enum):
@@ -92,6 +93,17 @@ class Lead(Base):
 
     preferred_schedule: Mapped[str | None] = mapped_column(
         String(150), nullable=True
+    )
+
+    preferred_instructor_gender: Mapped[GenderPreference] = mapped_column(
+        Enum(
+            GenderPreference,
+            name="gender_preference",
+            create_type=False,
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        default=GenderPreference.ANY,
+        nullable=False,
     )
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

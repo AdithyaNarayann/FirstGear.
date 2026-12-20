@@ -229,6 +229,30 @@ def list_follow_ups(
     ).all()
 
 
+@router.get("/{lead_id}/trial-bookings")
+def list_trial_bookings_for_lead(
+    lead_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
+    ),
+):
+    from app.modules.scheduling.models import LessonBooking
+    from app.modules.scheduling.service import serialize_bookings_batch
+
+    lead = db.get(Lead, lead_id)
+    if not lead:
+        raise HTTPException(404, "Enquiry not found")
+    rows = list(
+        db.scalars(
+            select(LessonBooking)
+            .where(LessonBooking.lead_id == lead_id, LessonBooking.is_trial.is_(True))
+            .order_by(LessonBooking.start_time.desc(), LessonBooking.id.desc())
+        ).all()
+    )
+    return serialize_bookings_batch(db, rows)
+
+
 @router.post("/{lead_id}/trial-lesson", status_code=status.HTTP_201_CREATED)
 def schedule_trial_lesson(
     lead_id: int,
