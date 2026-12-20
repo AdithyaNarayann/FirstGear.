@@ -313,6 +313,22 @@ def convert_lead_to_student(
 
     validate_student_dob(lead.date_of_birth)
 
+    resolved_pickup_address = (
+        data.pickup_address
+        if data.pickup_address is not None
+        else lead.pickup_address
+    )
+    resolved_requires_pickup = (
+        data.requires_pickup
+        if data.requires_pickup is not None
+        else bool(resolved_pickup_address and resolved_pickup_address.strip())
+    )
+    resolved_gender = (
+        data.preferred_instructor_gender
+        if data.preferred_instructor_gender is not None
+        else lead.preferred_instructor_gender
+    )
+
     student = Student(
         lead_id=lead.id,
         full_name=lead.full_name.strip(),
@@ -320,19 +336,15 @@ def convert_lead_to_student(
         email=normalized_email,
         date_of_birth=lead.date_of_birth,
         address=data.address,
-        pickup_address=(
-            data.pickup_address
-            if data.pickup_address is not None
-            else lead.pickup_address
-        ),
-        requires_pickup=data.requires_pickup,
+        pickup_address=resolved_pickup_address,
+        requires_pickup=resolved_requires_pickup,
         has_learner_license=lead.has_learner_license,
         licence_status=(
             StudentLicenceStatus.LL_ISSUED
             if lead.has_learner_license
             else StudentLicenceStatus.NONE
         ),
-        preferred_instructor_gender=data.preferred_instructor_gender,
+        preferred_instructor_gender=resolved_gender,
         emergency_contact_name=data.emergency_contact_name,
         emergency_contact_phone=data.emergency_contact_phone,
     )

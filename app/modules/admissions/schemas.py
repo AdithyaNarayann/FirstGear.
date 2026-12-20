@@ -8,6 +8,7 @@ from app.modules.admissions.models import (
     TrialResult,
     VehicleInterest,
 )
+from app.modules.students.models import GenderPreference
 
 
 class LeadCreate(BaseModel):
@@ -25,6 +26,7 @@ class LeadCreate(BaseModel):
 
     pickup_address: str | None = None
     preferred_schedule: str | None = Field(default=None, max_length=150)
+    preferred_instructor_gender: GenderPreference = GenderPreference.ANY
     notes: str | None = None
     assigned_staff_id: int | None = None
     next_follow_up_at: datetime | None = None
@@ -41,6 +43,7 @@ class LeadUpdate(BaseModel):
     requested_trial: bool | None = None
     pickup_address: str | None = None
     preferred_schedule: str | None = Field(default=None, max_length=150)
+    preferred_instructor_gender: GenderPreference | None = None
     notes: str | None = None
     assigned_staff_id: int | None = None
     next_follow_up_at: datetime | None = None
@@ -59,6 +62,7 @@ class LeadResponse(BaseModel):
     requested_trial: bool
     pickup_address: str | None
     preferred_schedule: str | None
+    preferred_instructor_gender: GenderPreference
     notes: str | None
     status: LeadStatus
     assigned_staff_id: int | None
