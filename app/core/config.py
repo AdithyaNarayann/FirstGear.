@@ -22,12 +22,14 @@ class Settings(BaseSettings):
     OPERATING_END_HOUR: int = 20
     CANCELLATION_CUTOFF_HOURS: int = 3
     REMINDER_LEAD_HOURS: int = 24
+    PICKUP_BUFFER_MINUTES: int = 15
     MIN_AGE_TWO_WHEELER: int = 16
     MIN_AGE_CAR: int = 18
 
     EXTRA_LESSON_PRICE: Decimal = Decimal("450.00")
     MIN_ACTIVATION_PAYMENT_PERCENT: Decimal = Decimal("50.00")
     DEFAULT_TAX_RATE_PERCENT: Decimal = Decimal("18.00")
+    CAR_LICENCE_INCLUDED_GOVT_FEE: Decimal = Decimal("1000.00")
 
     DOCUMENT_STORAGE_DIR: str = "storage/documents"
     MAX_UPLOAD_SIZE_BYTES: int = 5 * 1024 * 1024
@@ -40,6 +42,20 @@ class Settings(BaseSettings):
         "http://localhost:5174",
     ]
     NOTIFICATION_PROVIDER: str = "logging"
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM_EMAIL: str = "no-reply@firstgear.local"
+    SMTP_USE_TLS: bool = True
+
+    TWILIO_ACCOUNT_SID: str | None = None
+    TWILIO_AUTH_TOKEN: str | None = None
+    TWILIO_SMS_FROM: str | None = None
+    TWILIO_WHATSAPP_FROM: str | None = None
+    WEBHOOK_NOTIFICATION_URL: str | None = None
+    ENABLE_EMBEDDED_WORKER: bool = False
+    WORKER_POLL_INTERVAL_SECONDS: int = 30
 
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 60
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
