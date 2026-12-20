@@ -79,12 +79,20 @@ def clean_db_and_overrides(test_engine, TestSessionLocal):
             joined = ", ".join(f'"{t}"' for t in tables)
             conn.execute(text(f"TRUNCATE TABLE {joined} RESTART IDENTITY CASCADE"))
 
-    # Seed an admin user + core reference data (courses, skills, questions)
+    # Seed an admin user + core reference data (courses, skills, questions, classrooms)
+    from decimal import Decimal
+
     from app.cli.seed_courses import COURSES
-    from app.cli.seed_data import DRIVING_SKILLS, QUESTION_CATEGORIES, SAMPLE_QUESTIONS
+    from app.cli.seed_data import (
+        DEMO_CLASSROOMS,
+        DRIVING_SKILLS,
+        QUESTION_CATEGORIES,
+        SAMPLE_QUESTIONS,
+    )
     from app.modules.assessments.models import Question, QuestionCategory
     from app.modules.courses.models import Course, CourseComponent
     from app.modules.lessons.models import DrivingSkill
+    from app.modules.scheduling.models import Classroom
 
     db = TestSessionLocal()
     try:
@@ -112,6 +120,9 @@ def clean_db_and_overrides(test_engine, TestSessionLocal):
                 name=item["name"],
                 description=item["description"],
                 price=item["price"],
+                included_govt_fee_amount=item.get(
+                    "included_govt_fee_amount", Decimal("0.00")
+                ),
                 currency="INR",
                 pricing_model=item["pricing_model"],
                 is_active=True,
@@ -120,6 +131,9 @@ def clean_db_and_overrides(test_engine, TestSessionLocal):
             db.flush()
             for comp in item["components"]:
                 db.add(CourseComponent(course_id=c.id, **comp))
+
+        for cdata in DEMO_CLASSROOMS:
+            db.add(Classroom(**cdata, is_active=True))
 
         for code, name, cat in DRIVING_SKILLS:
             db.add(DrivingSkill(code=code, name=name, category=cat, is_active=True))
