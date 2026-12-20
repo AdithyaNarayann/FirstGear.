@@ -144,3 +144,9 @@ class ReadinessResponse(BaseModel):
     is_ready_for_learners_test: bool
     is_ready_for_driving_test: bool
     readiness_notes: list[str]
+
+
+class ReadinessCohortEntry(ReadinessResponse):
+    student_name: str
+    student_phone: str
+    licence_status: str

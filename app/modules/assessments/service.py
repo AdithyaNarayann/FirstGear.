@@ -51,8 +51,16 @@ def start_practice_attempt(
     pool = db.scalars(q_query).all()
     if not pool:
         raise HTTPException(400, "No active questions available for this test")
+    if len(pool) < data.question_count:
+        raise HTTPException(
+            400,
+            (
+                f"Only {len(pool)} active question(s) are available in the selected pool, "
+                f"which is fewer than the requested {data.question_count} questions."
+            ),
+        )
 
-    sample_size = min(data.question_count, len(pool))
+    sample_size = data.question_count
     rng = secrets.SystemRandom()
     selected = rng.sample(list(pool), sample_size)
     question_ids = [q.id for q in selected]
@@ -304,3 +312,41 @@ def compute_student_readiness(db: Session, student_id: int) -> dict:
         "is_ready_for_driving_test": ready_driving,
         "readiness_notes": notes,
     }
+
+
+def list_readiness_cohort(
+    db: Session,
+    *,
+    ready_only: bool | None = None,
+    q: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    from sqlalchemy import or_
+    from app.modules.students.models import Student
+
+    query = select(Student).where(Student.is_active.is_(True))
+    if q and q.strip():
+        pat = f"%{q.strip()}%"
+        query = query.where(
+            or_(Student.full_name.ilike(pat), Student.phone.ilike(pat))
+        )
+    students = db.scalars(
+        query.order_by(Student.created_at.desc(), Student.id.desc()).limit(limit)
+    ).all()
+
+    results: list[dict] = []
+    for s in students:
+        summary = compute_student_readiness(db, s.id)
+        if ready_only is True and not summary["is_ready_for_driving_test"]:
+            continue
+        if ready_only is False and summary["is_ready_for_driving_test"]:
+            continue
+        results.append(
+            {
+                **summary,
+                "student_name": s.full_name,
+                "student_phone": s.phone,
+                "licence_status": s.licence_status.value,
+            }
+        )
+    return results

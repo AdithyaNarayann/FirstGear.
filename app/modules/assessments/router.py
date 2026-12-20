@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,11 +20,13 @@ from app.modules.assessments.schemas import (
     QuestionCategoryResponse,
     QuestionCreate,
     QuestionUpdate,
+    ReadinessCohortEntry,
     ReadinessResponse,
 )
 from app.modules.assessments.service import (
     compute_student_readiness,
     get_attempt_detail,
+    list_readiness_cohort,
     start_practice_attempt,
     submit_practice_attempt,
 )
@@ -145,6 +147,48 @@ def update_question(
     return q
 
 
+@router.get("/availability")
+def get_question_bank_availability(
+    category_id: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from sqlalchemy import func
+
+    categories = db.scalars(
+        select(QuestionCategory)
+        .where(QuestionCategory.is_active.is_(True))
+        .order_by(QuestionCategory.id.asc())
+    ).all()
+    counts = dict(
+        db.execute(
+            select(Question.category_id, func.count(Question.id))
+            .where(Question.is_active.is_(True))
+            .group_by(Question.category_id)
+        ).all()
+    )
+    by_category = [
+        {
+            "category_id": c.id,
+            "code": c.code,
+            "name": c.name,
+            "active_count": int(counts.get(c.id, 0)),
+        }
+        for c in categories
+    ]
+    if category_id is not None:
+        matched = next((x for x in by_category if x["category_id"] == category_id), None)
+        if not matched:
+            raise HTTPException(404, "Active question category not found")
+        total_active = matched["active_count"]
+    else:
+        total_active = sum(int(v) for v in counts.values())
+    return {
+        "total_active_questions": total_active,
+        "by_category": by_category,
+    }
+
+
 @router.post(
     "/attempts",
     response_model=AttemptStartResponse,
@@ -212,6 +256,19 @@ def list_student_attempts(
         )
         for a in attempts
     ]
+
+
+@router.get("/readiness", response_model=list[ReadinessCohortEntry])
+def school_readiness_cohort(
+    ready_only: bool | None = None,
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
+    ),
+):
+    return list_readiness_cohort(db, ready_only=ready_only, q=q, limit=limit)
 
 
 @router.get("/students/{student_id}/readiness", response_model=ReadinessResponse)
