@@ -19,6 +19,7 @@ from app.modules.licensing.router import router as licensing_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payroll.router import router as payroll_router
 from app.modules.scheduling.router import router as scheduling_router
+from app.modules.settings.router import router as settings_router
 from app.modules.students.router import router as students_router
 from app.api.search_router import router as search_router
 
@@ -77,6 +78,9 @@ api_router.include_router(
 )
 api_router.include_router(
     audit_router, prefix="/audit-logs", tags=["Audit Logs"]
+)
+api_router.include_router(
+    settings_router, prefix="/settings", tags=["School Settings"]
 )
 api_router.include_router(
     search_router, prefix="/search", tags=["Search"]
