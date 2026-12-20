@@ -63,11 +63,30 @@ class StudentUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class StudentSelfUpdate(BaseModel):
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+    address: str | None = None
+    pickup_address: str | None = None
+    requires_pickup: bool | None = None
+    preferred_instructor_gender: GenderPreference | None = None
+    emergency_contact_name: str | None = Field(default=None, max_length=150)
+    emergency_contact_phone: str | None = Field(default=None, max_length=20)
+
+
 class StudentListResponse(BaseModel):
     total: int
     page: int
     page_size: int
     items: list[StudentResponse]
+
+
+class AccountCandidateResponse(BaseModel):
+    id: int
+    email: EmailStr
+    full_name: str
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class GuardianCreate(BaseModel):
@@ -79,6 +98,9 @@ class GuardianCreate(BaseModel):
     is_primary: bool = False
     can_view_progress: bool = True
     can_receive_notifications: bool = True
+    can_view_payments: bool = False
+    can_view_bookings: bool = True
+    can_view_documents: bool = False
 
 
 class GuardianUpdate(BaseModel):
@@ -86,6 +108,9 @@ class GuardianUpdate(BaseModel):
     is_primary: bool | None = None
     can_view_progress: bool | None = None
     can_receive_notifications: bool | None = None
+    can_view_payments: bool | None = None
+    can_view_bookings: bool | None = None
+    can_view_documents: bool | None = None
 
 
 class GuardianResponse(BaseModel):
@@ -98,6 +123,9 @@ class GuardianResponse(BaseModel):
     is_primary: bool
     can_view_progress: bool
     can_receive_notifications: bool
+    can_view_payments: bool
+    can_view_bookings: bool
+    can_view_documents: bool
 
 
 class StudentAccountLink(BaseModel):

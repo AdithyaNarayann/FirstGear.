@@ -192,3 +192,15 @@ class StudentGuardian(Base):
     can_receive_notifications: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
+
+    can_view_payments: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+
+    can_view_bookings: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+
+    can_view_documents: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )

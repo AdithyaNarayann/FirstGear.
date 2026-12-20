@@ -100,26 +100,34 @@ def get_visible_student(db: Session, student_id: int, user: User) -> Student:
     return student
 
 
-def assert_student_progress_access(db: Session, student_id: int, user: User) -> Student:
-    """Verify user can view a student's progress/lessons/assessments/enrolments."""
+def assert_student_guardian_permission(
+    db: Session, student_id: int, user: User, permission_field: str
+) -> Student:
+    """Verify visibility and, for parents, confirm explicit granular StudentGuardian permission."""
     student = get_visible_student(db, student_id, user)
     if user.role == UserRole.PARENT:
+        perm_col = getattr(StudentGuardian, permission_field)
         allowed = db.scalar(
             select(StudentGuardian.id)
             .join(Guardian, Guardian.id == StudentGuardian.guardian_id)
             .where(
                 StudentGuardian.student_id == student.id,
                 Guardian.user_id == user.id,
-                StudentGuardian.can_view_progress.is_(True),
+                perm_col.is_(True),
             )
             .limit(1)
         )
         if not allowed:
             raise HTTPException(
                 status_code=403,
-                detail="Guardian does not have permission to view this learner's progress",
+                detail=f"Guardian does not have {permission_field} permission for this learner",
             )
     return student
+
+
+def assert_student_progress_access(db: Session, student_id: int, user: User) -> Student:
+    """Verify user can view a student's progress/lessons/assessments/enrolments."""
+    return assert_student_guardian_permission(db, student_id, user, "can_view_progress")
 
 
 def create_student_direct(
