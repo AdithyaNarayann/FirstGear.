@@ -1,6 +1,5 @@
 from datetime import timedelta
 import logging
-from typing import Protocol
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -13,50 +12,14 @@ from app.modules.notifications.models import (
     NotificationOutbox,
     NotificationStatus,
 )
+from app.modules.notifications.providers import (
+    LoggingNotificationProvider,
+    NotificationProvider,
+    UnconfiguredExternalProvider,
+    get_notification_provider,
+)
 
 logger = logging.getLogger("firstgear.notifications")
-
-
-class NotificationProvider(Protocol):
-    name: str
-
-    def deliver(self, item: NotificationOutbox) -> tuple[bool, str | None]:
-        ...
-
-
-class LoggingNotificationProvider:
-    """Development logging provider that records delivery attempts without external SMS/email side-effects."""
-
-    name = "logging_dev"
-
-    def deliver(self, item: NotificationOutbox) -> tuple[bool, str | None]:
-        logger.info(
-            "[DEV NOTIFICATION][%s] to=%s (%s) subject=%s body=%s",
-            item.channel.value,
-            item.recipient_address,
-            item.event_type,
-            item.subject,
-            item.body,
-        )
-        return True, None
-
-
-class UnconfiguredExternalProvider:
-    """Marks external channel delivery as failed when real external credentials are requested but missing."""
-
-    name = "external_unconfigured"
-
-    def deliver(self, item: NotificationOutbox) -> tuple[bool, str | None]:
-        return (
-            False,
-            f"External {item.channel.value} provider credentials are not configured",
-        )
-
-
-def get_notification_provider() -> NotificationProvider:
-    if settings.NOTIFICATION_PROVIDER == "external_strict":
-        return UnconfiguredExternalProvider()
-    return LoggingNotificationProvider()
 
 
 def enqueue_notification(
@@ -123,7 +86,7 @@ def process_due_notifications(
         select(NotificationOutbox)
         .where(
             NotificationOutbox.status.in_(
-                [NotificationStatus.PENDING, NotificationStatus.FAILED]
+                [NotificationStatus.PENDING, NotificationStatus.RETRY_SCHEDULED]
             ),
             NotificationOutbox.attempts < NotificationOutbox.max_attempts,
             NotificationOutbox.scheduled_for <= now,
@@ -134,30 +97,41 @@ def process_due_notifications(
     ).all()
 
     sent_count = 0
+    retry_scheduled_count = 0
     failed_count = 0
 
     for item in due_items:
+        item.status = NotificationStatus.PROCESSING
         item.attempts += 1
         item.provider_name = active_provider.name
+        db.flush()
+
         try:
             ok, err = active_provider.deliver(item)
         except Exception as exc:
             ok, err = False, str(exc)
 
+        attempt_now = utc_now()
         if ok:
             item.status = NotificationStatus.SENT
-            item.sent_at = utc_now()
+            item.sent_at = attempt_now
             item.last_error = None
             sent_count += 1
         else:
-            item.status = NotificationStatus.FAILED
             item.last_error = err or "Delivery failed"
-            failed_count += 1
+            if item.attempts < item.max_attempts:
+                item.status = NotificationStatus.RETRY_SCHEDULED
+                item.scheduled_for = attempt_now + timedelta(minutes=5 * item.attempts)
+                retry_scheduled_count += 1
+            else:
+                item.status = NotificationStatus.FAILED
+                failed_count += 1
 
     db.commit()
     return {
         "processed": len(due_items),
         "sent": sent_count,
+        "retry_scheduled": retry_scheduled_count,
         "failed": failed_count,
     }
 
@@ -178,16 +152,22 @@ def retry_notification(
         raise HTTPException(409, "Cancelled notification cannot be retried")
 
     active_provider = provider or get_notification_provider()
+    item.status = NotificationStatus.PROCESSING
     item.attempts += 1
+    if item.attempts > item.max_attempts:
+        item.max_attempts = item.attempts
     item.provider_name = active_provider.name
+    db.flush()
+
     try:
         ok, err = active_provider.deliver(item)
     except Exception as exc:
         ok, err = False, str(exc)
 
+    attempt_now = utc_now()
     if ok:
         item.status = NotificationStatus.SENT
-        item.sent_at = utc_now()
+        item.sent_at = attempt_now
         item.last_error = None
     else:
         item.status = NotificationStatus.FAILED
@@ -203,11 +183,13 @@ def scan_and_enqueue_reminders(db: Session) -> dict:
     from app.modules.fleet.service import get_vehicle_expiry_alerts
     from app.modules.licensing.models import LicenceCase, LicenceStage
     from app.modules.scheduling.models import LessonBooking, LessonBookingStatus
-    from app.modules.students.models import Student
+    from app.modules.settings.service import get_school_settings
+    from app.modules.students.models import Guardian, Student, StudentGuardian
 
     now = utc_now()
     today = business_today()
-    horizon = now + timedelta(hours=settings.REMINDER_LEAD_HOURS)
+    lead_hours = get_school_settings(db).reminder_lead_hours
+    horizon = now + timedelta(hours=lead_hours)
 
     lesson_count = 0
     upcoming_bookings = db.scalars(
@@ -273,6 +255,32 @@ def scan_and_enqueue_reminders(db: Session) -> dict:
                 idempotency_key=key,
             )
             ll_count += 1
+        if student:
+            for g in db.scalars(
+                select(Guardian)
+                .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+                .where(
+                    StudentGuardian.student_id == student.id,
+                    StudentGuardian.can_receive_notifications.is_(True),
+                )
+            ).all():
+                g_key = f"ll_expiry_alert:{lc.id}:{lc.ll_expiry_date.isoformat()}:guardian:{g.id}"
+                if not db.scalar(
+                    select(NotificationOutbox.id).where(
+                        NotificationOutbox.idempotency_key == g_key
+                    )
+                ):
+                    enqueue_notification(
+                        db,
+                        event_type="learner_licence_expiry_guardian",
+                        recipient_user_id=g.user_id,
+                        recipient_address=g.email or g.phone,
+                        subject=f"Learner's Licence expiring soon ({student.full_name})",
+                        body=f"{student.full_name}'s learner's licence expires on {lc.ll_expiry_date.isoformat()}.",
+                        payload={"licence_case_id": lc.id, "student_id": student.id},
+                        idempotency_key=g_key,
+                    )
+                    ll_count += 1
 
     veh_count = 0
     for alert_group in get_vehicle_expiry_alerts(db, days_ahead=30):
@@ -328,6 +336,33 @@ def scan_and_enqueue_reminders(db: Session) -> dict:
                 idempotency_key=key,
             )
             pay_count += 1
+        if student:
+            for g in db.scalars(
+                select(Guardian)
+                .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+                .where(
+                    StudentGuardian.student_id == student.id,
+                    StudentGuardian.can_receive_notifications.is_(True),
+                    StudentGuardian.can_view_payments.is_(True),
+                )
+            ).all():
+                g_key = f"payment_reminder:{inv.id}:{today.isoformat()}:guardian:{g.id}"
+                if not db.scalar(
+                    select(NotificationOutbox.id).where(
+                        NotificationOutbox.idempotency_key == g_key
+                    )
+                ):
+                    enqueue_notification(
+                        db,
+                        event_type="payment_reminder_guardian",
+                        recipient_user_id=g.user_id,
+                        recipient_address=g.email or g.phone,
+                        subject=f"Payment reminder for {student.full_name} ({inv.invoice_number})",
+                        body=f"Outstanding balance of INR {outstanding} is due on invoice {inv.invoice_number}.",
+                        payload={"invoice_id": inv.id, "student_id": student.id},
+                        idempotency_key=g_key,
+                    )
+                    pay_count += 1
 
     db.commit()
     return {

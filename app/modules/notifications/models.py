@@ -26,7 +26,9 @@ class NotificationChannel(str, enum.Enum):
 
 class NotificationStatus(str, enum.Enum):
     PENDING = "pending"
+    PROCESSING = "processing"
     SENT = "sent"
+    RETRY_SCHEDULED = "retry_scheduled"
     FAILED = "failed"
     CANCELLED = "cancelled"
 

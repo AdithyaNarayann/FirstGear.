@@ -40,6 +40,7 @@ class NotificationListResponse(BaseModel):
 class ProcessNotificationsResponse(BaseModel):
     processed: int
     sent: int
+    retry_scheduled: int = 0
     failed: int
 
 
