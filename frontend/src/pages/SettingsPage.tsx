@@ -296,7 +296,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => void handleToggleActive(u)}
-            className="text-xs font-medium text-[#B5503A] hover:underline"
+            className="fg-press text-xs font-medium text-[#D94E34] hover:underline cursor-pointer"
           >
             {u.is_active ? "Deactivate" : "Activate"}
           </button>
@@ -334,7 +334,7 @@ export function SettingsPage() {
       key: "action",
       header: "Action",
       render: (a) => (
-        <span className="font-mono text-xs text-[#B5503A] font-medium">
+        <span className="font-mono text-xs text-[#D94E34] font-medium">
           {a.action}
         </span>
       ),
@@ -399,7 +399,7 @@ export function SettingsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
-              <UserCheck className="w-4 h-4 text-[#B5503A]" />
+              <UserCheck className="w-4 h-4 text-[#D94E34]" />
               <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Authenticated Session Profile
               </h2>
@@ -430,7 +430,7 @@ export function SettingsPage() {
 
           <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
-              <KeyRound className="w-4 h-4 text-[#B5503A]" />
+              <KeyRound className="w-4 h-4 text-[#D94E34]" />
               <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Change Password
               </h2>
@@ -491,7 +491,7 @@ export function SettingsPage() {
         <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white max-w-3xl">
           <div className="flex items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-[#B5503A]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#D94E34]" />
               <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Configurable School Policies & Pricing
               </h2>
