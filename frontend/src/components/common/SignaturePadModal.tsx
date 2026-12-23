@@ -107,7 +107,7 @@ export function SignaturePadModal({
     lastPtRef.current = pt;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#171717";
+      ctx.fillStyle = "#141413";
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 1.4, 0, Math.PI * 2);
       ctx.fill();
@@ -122,7 +122,7 @@ export function SignaturePadModal({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const pt = getCoords(e);
-    ctx.strokeStyle = "#171717";
+    ctx.strokeStyle = "#141413";
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -198,13 +198,13 @@ export function SignaturePadModal({
       <ErrorAlert message={error} />
 
       {loadingTerms ? (
-        <div className="py-10 text-center text-[13.5px] text-[#73706B]">
+        <div className="py-10 text-center text-[13.5px] text-[#6B6A65]">
           Loading enrolment agreement…
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {terms?.already_signed && (
-            <div className="rounded-[6px] border border-[#DCE6DF] bg-[#F5F9F6] px-3.5 py-2.5 text-[12.5px] text-[#2F6B45] flex items-center gap-2">
+            <div className="rounded-[6px] border border-[#DCE6DF] bg-[#F5F9F6] px-3.5 py-2.5 text-[12.5px] text-[#1F5D3A] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>
                 Previously signed by <strong>{terms.signer_name}</strong>.
@@ -218,11 +218,11 @@ export function SignaturePadModal({
               <span className={labelCls + " !mb-0"}>
                 Enrolment Terms ({terms?.terms_version || "FG-ENR-TERMS"})
               </span>
-              <span className="text-[11px] text-[#8A8884]">
+              <span className="text-[11px] text-[#8A8984]">
                 Electronic acceptance record (non-DSC)
               </span>
             </div>
-            <pre className="whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-[#44423E] bg-[#FAF9F7] border border-[#E2DFDA] rounded-[6px] p-3.5 max-h-40 overflow-y-auto">
+            <pre className="whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-[#444340] bg-[#FAFAFA] border border-[#E2E1DC] rounded-[6px] p-3.5 max-h-40 overflow-y-auto">
               {terms?.terms_text || "Loading terms..."}
             </pre>
           </div>
@@ -240,12 +240,12 @@ export function SignaturePadModal({
               />
             </div>
             <div className="flex items-end pb-1">
-              <label className="flex items-start gap-2.5 text-[13px] text-[#171717] cursor-pointer select-none">
+              <label className="flex items-start gap-2.5 text-[13px] text-[#141413] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={accepted}
                   onChange={(e) => setAccepted(e.target.checked)}
-                  className="mt-0.5 rounded border-[#C5C0B8]"
+                  className="mt-0.5 rounded border-[#C7C6C0]"
                 />
                 <span>
                   {isStaffKiosk
@@ -264,12 +264,12 @@ export function SignaturePadModal({
               <button
                 type="button"
                 onClick={clearCanvas}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#57544F] hover:text-[#171717] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#575652] hover:text-[#141413] cursor-pointer"
               >
                 <Eraser className="w-3.5 h-3.5" /> Clear Pad
               </button>
             </div>
-            <div className="rounded-[6px] border border-[#DEDAD3] bg-white overflow-hidden">
+            <div className="rounded-[6px] border border-[#D9D8D3] bg-white overflow-hidden">
               <canvas
                 ref={canvasRef}
                 width={560}
@@ -282,26 +282,26 @@ export function SignaturePadModal({
                 className="w-full h-[150px] block cursor-crosshair bg-white"
               />
             </div>
-            <p className="text-[11.5px] text-[#8A8884] mt-1">
+            <p className="text-[11.5px] text-[#8A8984] mt-1">
               Stored securely as a timestamped PNG with SHA-256 integrity hash
               ({isStaffKiosk ? "Reception In-Person Kiosk" : "Student Portal"} channel).
             </p>
           </div>
 
           {previewUrl && (
-            <div className="flex items-center justify-between rounded-[6px] border border-[#EAE8E4] bg-[#FAF9F7] px-3 py-2">
-              <span className="text-[12px] text-[#57544F]">
+            <div className="flex items-center justify-between rounded-[6px] border border-[#E6E5E2] bg-[#FAFAFA] px-3 py-2">
+              <span className="text-[12px] text-[#575652]">
                 Captured Signature Preview
               </span>
               <img
                 src={previewUrl}
                 alt="Signature preview"
-                className="h-10 border border-[#E2DFDA] bg-white rounded px-2"
+                className="h-10 border border-[#E2E1DC] bg-white rounded px-2"
               />
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EAE8E4]">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E6E5E2]">
             <button type="button" onClick={onClose} className={btnSecondary}>
               Cancel
             </button>
