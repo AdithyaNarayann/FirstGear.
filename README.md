@@ -1,133 +1,135 @@
-# FirstGear Driving School Management System — Backend
+<div align="center">
+  <img src="docs/assets/banner.svg" alt="FirstGear" width="100%" />
 
-Production-grade modular monolith backend for **FirstGear Driving School (Pune, India)** built with **FastAPI**, **PostgreSQL 16**, **SQLAlchemy 2.x (sync)**, **Alembic**, **Pydantic v2**, **PyJWT**, and **Argon2 (`pwdlib`)**.
+  <p>
+    <strong>Because "I thought you booked the Swift" is not a scheduling strategy.</strong><br />
+    A full-stack driving school ERP built with FastAPI, PostgreSQL 16, and React 19.
+  </p>
 
-## Business Scale & Domain Coverage
+  <p>
+    <a href="#the-ride">The Ride</a> ·
+    <a href="#why-it-behaves">Why It Behaves</a> ·
+    <a href="#start-the-engine">Start the Engine</a> ·
+    <a href="#check-the-brakes">Check the Brakes</a> ·
+    <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Watch Demo</a>
+  </p>
+</div>
 
-- **Operating Hours**: 06:00 AM – 08:00 PM IST (`Asia/Kolkata`), morning & evening shifts.
-- **Fleet & Staff**: Dual-control cars, scooters, simulators, instructor qualifications, gender preference matching, maintenance, breakdowns, fuel logs, traffic fine driver attribution, and vehicle operating cost summaries.
-- **Complete Learner Lifecycle**:
-  `Enquiry -> Trial Lesson -> Conversion -> Document Verification & E-Sign -> Course Enrolment -> GST Invoice & Partial/Full Payment -> Payment-Gated Activation & Credit Grants -> Concurrency-Safe Lesson Booking -> Lesson Completion & Skill Progress -> Theory Practice Tests -> Learner's Licence (30-day rule, 6-month expiry) -> RTO Test (Practised Vehicle Continuity) -> Final Driving Licence -> Review & Owner Analytics`
-- **Financial & Payroll Controls**:
-  - Decimal-precision monetary math (`Numeric(12, 2)`).
-  - Configurable GST rates; government RTO fees kept non-taxable and separated from school service fees.
-  - Idempotent payment/refund processing and overpayment guards.
-  - Automated instructor payroll computed strictly from completed unbilled lessons (`booking_id` uniqueness prevents double payout).
-- **Concurrency & Data Integrity**:
-  - PostgreSQL `btree_gist` GiST exclusion constraints (`EXCLUDE USING gist`) on `tstzrange(start_time, end_time, '[)')` prevent overlapping active bookings for the same instructor, vehicle, or learner while allowing adjacent lessons.
-  - PostgreSQL `AFTER INSERT OR UPDATE` trigger on `credit_ledger` guarantees non-negative credit balances at the database level.
-  - Immutable commercial snapshots on `enrollments`, `enrollment_components`, `invoice_line_items`, and `instructor_payrolls`.
-  - Durable `notification_outbox` with retryable delivery and immutable `audit_logs`.
+<br />
 
-## Setup & Installation
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Zero Double-Bookings</strong><br />
+      PostgreSQL GiST locks physically refuse to put two learners in the same car at once, while still letting back-to-back lessons touch cleanly.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Credits That Don't Cheat</strong><br />
+      GST invoices keep government RTO fees tax-free, credits wait for the payment gate, and a database trigger stops balances at zero.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Fluent in Indian RTO</strong><br />
+      Handles age gates, 30-day Learner's Licence waits, 6-month expiries, retest cooldowns, and test-day practised-vehicle continuity.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Fleet &amp; Payroll Sanity</strong><br />
+      Breakdowns flag affected rides, traffic fines track down whoever was driving that hour, and payroll never pays twice for a lesson.
+    </td>
+  </tr>
+</table>
 
-### 1. Environment Configuration
+## The Ride
 
-Copy `.env.example` to `.env` and fill in database credentials and a strong `SECRET_KEY`:
+```mermaid
+flowchart LR
+    A["1 · Lead & Trial"] --> B["2 · KYC & E-Sign"]
+    B --> C["3 · Pay 50%+ · Unlock Credits"]
+    C --> D["4 · Book & Drive"]
+    D --> E["5 · Theory & 30d LL"]
+    E --> F["6 · RTO Test · Licence"]
 
-```powershell
-Copy-Item .env.example .env
+    classDef step fill:#1C1B1A,stroke:#3A3835,color:#FAF9F7
+    classDef gate fill:#2E1C18,stroke:#D94E34,color:#FAF9F7
+    classDef goal fill:#162920,stroke:#2E8B57,color:#FAF9F7
+    class A,B,D,E step
+    class C gate
+    class F goal
 ```
 
-Key configuration variables (see `.env.example` for full list):
-- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `TEST_DB_NAME`
-- `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`
-- `BUSINESS_TIMEZONE=Asia/Kolkata`
-- `OPERATING_START_HOUR=6`, `OPERATING_END_HOUR=20`
-- `CANCELLATION_CUTOFF_HOURS=3`, `REMINDER_LEAD_HOURS=24`
-- `EXTRA_LESSON_PRICE=450.00`
-- `MIN_ACTIVATION_PAYMENT_PERCENT=50.00`
-- `DEFAULT_TAX_RATE_PERCENT=18.00`
+<p align="center">
+  <em>No lessons before payment, no RTO tests on day 29, and no arguing over who holds the keys.</em>
+</p>
 
-### 2. Install Python Dependencies
+## Why It Behaves
 
-```powershell
-.\env\Scripts\python.exe -m pip install -r requirements.txt
+| Guardrail | What It Prevents |
+| :--- | :--- |
+| **GiST Range Locks** | Two receptionists promising the same car and instructor at 7:00 AM. |
+| **Credit DB Trigger** | Sneaky race conditions squeezing lesson #21 out of a 20-lesson pack. |
+| **Price Snapshots** | Changing today's fees from rewriting yesterday's GST invoices or payroll. |
+| **Locked File Vault** | Uploaded IDs sitting in public folders; every file is SHA-256 checked behind JWT auth. |
+| **Advisory-Locked Outbox** | Multiple API workers sending the same reminder SMS three times in a row. |
+
+## Start the Engine
+
+**Needs:** `Python 3.12+` · `PostgreSQL 16 (btree_gist)` · `Node.js 20+`
+
+```bash
+# 1. Database & env (add "http://127.0.0.1:5173" to CORS_ORIGINS in .env)
+createdb -U postgres driving_school_db
+cp .env.example .env
+
+# 2. Backend, migrations & demo data
+python -m venv env
+# Activate -> Windows: .\env\Scripts\activate | macOS/Linux: source env/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python -m app.cli.seed_demo_data
+
+# 3. Frontend
+cd frontend && cp .env.example .env && npm install
 ```
 
-### 3. Apply Database Migrations
-
-```powershell
-.\env\Scripts\alembic.exe upgrade head
+```bash
+# Launch (separate terminals)
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload   # API    -> :8000
+cd frontend && npm run dev                                   # UI     -> :5173
+python -m app.cli.notification_worker                        # Worker -> optional
 ```
 
-Verify migration state:
+| Surface | Address | Notes |
+| :--- | :--- | :--- |
+| **ERP Cockpit** | [`http://127.0.0.1:5173`](http://127.0.0.1:5173) | All 5 portals (Admin, Reception, Instructor, Student, Parent) |
+| **Swagger Docs** | [`http://127.0.0.1:8000/docs`](http://127.0.0.1:8000/docs) | Interactive `/api/v1` API explorer |
+| **Health Probes** | `http://127.0.0.1:8000/health` | Plus `/db-check` when Postgres feels shy |
 
-```powershell
-.\env\Scripts\alembic.exe current
-.\env\Scripts\alembic.exe check
+<details>
+<summary>Starting clean without demo data?</summary>
+
+```bash
+python -m app.cli.seed_data        # reference data + sample staff/fleet (or `seed_courses` for packages only)
+python -m app.cli.create_admin     # interactive admin setup (password >= 12 chars)
 ```
 
-### 4. Seed Initial Admin, Courses & Reference Data
+Pass `--reset` to `python -m app.cli.seed_demo_data --reset` anytime in dev to wipe operational demo tables and re-seed fresh.
 
-Create initial admin user (interactive):
+</details>
 
-```powershell
-.\env\Scripts\python.exe -m app.cli.create_admin
+## Check the Brakes
+
+```bash
+pytest -v                      # recreates TEST_DB_NAME automatically and runs every migration
+cd frontend && npm run build   # TypeScript check + production Vite bundle
 ```
 
-Seed the 4 FirstGear courses (idempotent):
+---
 
-```powershell
-.\env\Scripts\python.exe -m app.cli.seed_courses
-```
-
-Seed courses + driving skills + theory question bank + demo instructors/shifts/vehicles (idempotent):
-
-```powershell
-.\env\Scripts\python.exe -m app.cli.seed_data
-```
-
-## Running the Server
-
-```powershell
-.\env\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-- Health check: `GET http://localhost:8000/health`
-- DB check: `GET http://localhost:8000/db-check`
-- OpenAPI docs: `http://localhost:8000/docs`
-
-## Running Tests
-
-Tests run against an isolated PostgreSQL database (`TEST_DB_NAME=driving_school_test_db`), execute the full Alembic migration chain from `<base>` to `head`, and truncate tables cleanly between test cases:
-
-```powershell
-.\env\Scripts\pytest.exe -v
-```
-
-## Frontend ERP (`frontend/`)
-
-React 19 + TypeScript + Vite + Tailwind CSS v4 ERP client covering all 5 role portals (`ADMIN` Owner/Admin, `RECEPTIONIST`, `INSTRUCTOR`, `STUDENT`, and `PARENT`).
-
-### Frontend Setup
-
-```powershell
-cd frontend
-Copy-Item .env.example .env
-npm install
-```
-
-- `VITE_API_BASE_URL=http://127.0.0.1:8000` (with Vite `/api` proxy enabled in development)
-
-### Start Backend + Frontend Together
-
-Terminal 1 (Backend on port `8000`):
-
-```powershell
-.\env\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Terminal 2 (Frontend on port `5173`):
-
-```powershell
-cd frontend
-npm run dev
-```
-
-Production TypeScript check & build:
-
-```powershell
-cd frontend
-npm run build
-```
+<div align="center">
+  <a href=".env.example">Config Template</a> ·
+  <a href="docs/API_REFERENCE.md">API Reference</a> ·
+  <a href="docs/DATABASE_ARCHITECTURE.md">Database Architecture</a> ·
+  <a href="docs/E2E_WORKFLOW.md">29-Step Walkthrough</a> ·
+  <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Demo Video</a>
+</div>
