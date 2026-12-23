@@ -370,7 +370,7 @@ export function AssessmentsPage() {
           <button
             type="button"
             onClick={() => setLatestResult(r)}
-            className="text-xs font-medium text-[#B5503A] hover:underline"
+            className="fg-press text-xs font-medium text-[#D94E34] hover:underline cursor-pointer"
           >
             Inspect Answers
           </button>
@@ -667,7 +667,15 @@ export function AssessmentsPage() {
                       <span className="text-sm font-medium text-[#171717]">
                         {idx + 1}. {q.prompt}
                       </span>
-                      <span className="text-xs px-2 py-0.5 rounded-[4px] bg-[#F3F1ED] text-[#57544F]">
+                      <span
+                        className={`text-xs font-medium shrink-0 ${
+                          q.difficulty === "easy"
+                            ? "text-[#157347]"
+                            : q.difficulty === "hard"
+                            ? "text-[#C23B2B]"
+                            : "text-[#B45309]"
+                        }`}
+                      >
                         {humanizeEnum(q.difficulty)}
                       </span>
                     </div>
@@ -675,9 +683,9 @@ export function AssessmentsPage() {
                       {q.options.map((opt) => (
                         <label
                           key={opt.key}
-                          className={`flex items-center gap-2.5 p-2.5 rounded-[6px] border cursor-pointer text-sm transition-all duration-150 active:scale-[0.995] ${
+                          className={`fg-press flex items-center gap-2.5 p-2.5 rounded-[6px] border cursor-pointer text-sm transition-all duration-150 ${
                             selectedAnswers[q.id] === opt.key
-                              ? "border-[#1C1C1B] bg-[#FAF9F7] text-[#171717] font-medium shadow-2xs"
+                              ? "border-[#D94E34] bg-[#FDF2EE]/55 text-[#171717] font-medium shadow-2xs"
                               : "border-[#EAE8E4] bg-white text-[#57544F] hover:bg-[#FAF9F7] hover:border-[#C5C0B8]"
                           }`}
                         >
