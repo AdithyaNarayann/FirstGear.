@@ -45,12 +45,12 @@ export function KpiStrip({
               <div className="w-full flex items-center justify-between gap-2 text-[12px] font-medium tracking-[0.02em] text-[#73706B] mb-2 leading-snug">
                 <span>{item.label}</span>
                 {item.onClick && (
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 group-hover:opacity-100 group-hover:text-[#171717] transition-all shrink-0" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8884] opacity-0 -translate-x-0.5 translate-y-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:text-[#D94E34] transition-all duration-150 shrink-0" />
                 )}
               </div>
               <div className="flex items-center gap-2 min-h-[34px]">
                 {item.icon && (
-                  <span className="text-[#8A8884] group-hover:text-[#B5503A] transition-colors shrink-0">
+                  <span className="text-[#8A8884] group-hover:text-[#D94E34] transition-colors duration-150 shrink-0">
                     {item.icon}
                   </span>
                 )}
@@ -72,7 +72,7 @@ export function KpiStrip({
                 <button
                   type="button"
                   onClick={item.onClick}
-                  className="group w-full text-left flex flex-col justify-start items-start px-2 py-1 -mx-2 -my-1 rounded-[6px] hover:bg-[#F5F3EF]/80 active:scale-[0.99] transition-all duration-150 cursor-pointer"
+                  className="fg-press group w-full text-left flex flex-col justify-start items-start px-2.5 py-1.5 -mx-2.5 -my-1.5 rounded-[6px] hover:bg-[#FAF9F7] transition-all duration-150 cursor-pointer"
                 >
                   {inner}
                 </button>
@@ -105,12 +105,12 @@ export function KpiStrip({
                   key={i}
                   onMouseEnter={() => setHoveredBar(i)}
                   style={{ height: `${pct}%` }}
-                  className={`w-2 rounded-t-[2px] transition-all duration-150 ${
+                  className={`w-2 rounded-t-[2px] origin-bottom transition-all duration-150 ${
                     active
-                      ? "bg-[#171717]"
+                      ? "bg-[#2563EB] scale-y-110"
                       : v === maxVal
-                      ? "bg-[#B5503A]"
-                      : "bg-[#E6E3DC]"
+                      ? "bg-[#D94E34]"
+                      : "bg-[#DFDCD5] hover:bg-[#93C5FD]"
                   }`}
                   title={String(v)}
                 />
