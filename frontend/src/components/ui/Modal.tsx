@@ -54,7 +54,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="text-[#8A8884] hover:text-[#171717] p-1 cursor-pointer"
+            className="fg-press text-[#8A8884] hover:text-[#D94E34] hover:bg-[#FAF9F7] rounded-[5px] p-1.5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -122,7 +122,8 @@ export function Drawer({
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8A8884] hover:text-[#171717] p-1 cursor-pointer"
+            aria-label="Close drawer"
+            className="fg-press text-[#8A8884] hover:text-[#D94E34] hover:bg-[#FAF9F7] rounded-[5px] p-1.5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
