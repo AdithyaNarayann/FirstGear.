@@ -174,7 +174,7 @@ export function NotificationsPage() {
             <button
               type="button"
               onClick={() => void handleAcknowledge(n.id)}
-              className="text-xs font-medium text-[#B5503A] hover:underline inline-flex items-center gap-1"
+              className="fg-press text-xs font-medium text-[#D94E34] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5" /> Acknowledge
             </button>
@@ -186,7 +186,7 @@ export function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => void handleRetry(n.id)}
-                className="text-xs font-medium text-[#94611F] hover:underline inline-flex items-center gap-1"
+                className="fg-press text-xs font-medium text-[#B45309] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Retry Now
               </button>
