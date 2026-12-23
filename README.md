@@ -9,6 +9,7 @@
   <p>
     <a href="#the-problem">The Story</a> ·
     <a href="#built-not-to-break">Built Not to Break</a> ·
+    <a href="#demo-environment">Demo Environment</a> ·
     <a href="#run-it">Run It</a> ·
     <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Demo Video</a>
   </p>
@@ -67,6 +68,40 @@ Most software assumes polite users clicking one button at a time. Driving school
 | Someone tries to sneak ride #21 out of a 20-ride pack | A database trigger locks the credit ledger and stops balances from ever dipping below zero. |
 | You raise course fees and old receipts quietly mutate | Enrolments, GST invoices, and payroll snapshot prices at purchase so yesterday never shifts. |
 | Multiple workers wake up and spam the same reminder SMS | An advisory-locked outbox lets only one worker send reminders while KYC files stay behind JWT auth. |
+
+## Demo Environment
+
+FirstGear includes an intentional, isolated demonstration architecture (`DEMO_ISOLATION_ENABLED=true`) so reviewers and evaluators can actively operate the platform without altering permanent application data.
+
+When a reviewer signs in with a designated demo account, the backend creates a disposable, session-scoped workspace initialized from an in-memory canonical snapshot of the demo dataset (`CanonicalDemoSnapshot`). Within that session, the reviewer interacts with real API endpoints, validations, constraints, and role-based permissions across the application just as they would in normal usage. Uploaded files stay in a session-scoped in-memory blob store (`DemoMemoryStorageBackend`), and demo notification triggers use non-external logging (`LoggingNotificationProvider`) so demo exploration produces no disk or external messaging side effects.
+
+### Temporary Data Isolation
+
+All Create, Read, Update, and Delete (CRUD) operations performed during a demo session execute against that session's temporary data environment rather than permanently mutating PostgreSQL records:
+
+- **Independent reviewer sessions:** Each demo login issues a signed JWT containing a unique session identifier (`sid`) backed by its own isolated in-memory SQLite connection and document store (`DemoSession`), with per-session request serialization.
+- **Session-consistent state:** Changes made during a demo session persist across pages and subsequent API requests for that reviewer.
+- **Cross-reviewer isolation:** Modifications, creations, or deletions made by one reviewer are never visible to and cannot affect other reviewers.
+- **Reset on refresh:** Client-side route navigation keeps the current session intact, whereas a full browser refresh invokes `POST /api/v1/auth/demo-refresh` during app initialization (`AuthProvider`), retiring the previous session and issuing a fresh session loaded with the original demo dataset.
+- **Automatic cleanup:** Temporary session state is discarded on explicit logout (`POST /api/v1/auth/logout`), after inactivity expiration (`DEMO_SESSION_TTL_SECONDS`, default `1800`s) via background cleanup, when active sessions hit the configured cap (`DEMO_MAX_ACTIVE_SESSIONS`), or upon backend restart.
+
+### Database Architecture
+
+FirstGear maintains a strict runtime boundary between persistent production storage and disposable demo sessions without modifying the PostgreSQL schema or provisioning a separate external database:
+
+- **Persistent storage unchanged:** PostgreSQL (Supabase in deployment) remains the application's persistent database; its schema and existing persistent records are untouched by demo CRUD operations.
+- **Real user workflows preserved:** Non-demo user login, registration, and CRUD operations continue executing directly against PostgreSQL through `get_db` / `open_real_db_for_request`.
+- **Session-aware dependency routing & safety guard:** Domain routers depend on `get_active_db`, which routes authenticated demo tokens to the active `DemoSession` and rejects expired or invalid demo tokens with HTTP `401` so demo requests cannot fall through to PostgreSQL. A `before_cursor_execute` listener on the PostgreSQL engine also blocks queries whenever a demo session context (`demo_session_ctx`) is active.
+- **Deployment assumption:** Because isolated demo stores live in backend process memory (`DemoSessionManager`), deployments with `DEMO_ISOLATION_ENABLED=true` run with a single worker (`--workers 1`).
+
+### Why This Design?
+
+Treating the demo environment as an isolated, disposable layer lets evaluators:
+
+- Explore all available application modules using realistic seeded records.
+- Test full CRUD workflows end to end while preserving role-based restrictions and business rules.
+- Experience realistic scheduling, billing, licensing, and progress flows with a clean initial state.
+- Experiment freely and reset back to the baseline dataset on browser refresh without risking persistent database integrity.
 
 ## Run It
 
