@@ -14,29 +14,47 @@ const POSITIVE_STATUSES = new Set([
   "completed",
   "sent",
   "accepted",
+  "instructor",
+  "vehicle",
+  "insurance",
+  "puc",
 ]);
 
-const ACTIVE_PENDING_STATUSES = new Set([
-  "new",
+const SCHEDULED_STATUSES = new Set([
   "scheduled",
   "rescheduled",
   "trial_scheduled",
-  "trial_completed",
-  "in_progress",
-  "pending",
-  "processing",
-  "retry_scheduled",
-  "pending_payment",
-  "partially_paid",
-  "issued",
-  "in_maintenance",
-  "on_leave",
+  "test_scheduled",
+  "rto_test_scheduled",
   "ll_applied",
   "ll_issued",
+  "dl_applied",
   "dl_eligible",
-  "test_scheduled",
-  "requested",
+  "issued",
   "offered",
+  "requested",
+  "student",
+  "fuel",
+]);
+
+const CAUTION_STATUSES = new Set([
+  "partially_paid",
+  "pending",
+  "pending_payment",
+  "processing",
+  "retry_scheduled",
+  "in_progress",
+  "in_maintenance",
+  "on_leave",
+  "new",
+  "contacted",
+  "trial_completed",
+  "disputed",
+  "needs_practice",
+  "maintenance",
+  "repair",
+  "enquiry",
+  "receptionist",
 ]);
 
 const CRITICAL_STATUSES = new Set([
@@ -50,39 +68,40 @@ const CRITICAL_STATUSES = new Set([
   "test_failed",
   "unpaid",
   "declined",
+  "lost",
+  "absent",
+  "fine",
+  "admin",
 ]);
+
+const VIOLET_STATUSES = new Set(["parent"]);
+
+export function getStatusTextClass(status: string | null | undefined): string {
+  const key = (status || "").toLowerCase();
+  if (CRITICAL_STATUSES.has(key)) return "text-[#C23B2B]";
+  if (POSITIVE_STATUSES.has(key)) return "text-[#157347]";
+  if (SCHEDULED_STATUSES.has(key)) return "text-[#1D4ED8]";
+  if (CAUTION_STATUSES.has(key)) return "text-[#B45309]";
+  if (VIOLET_STATUSES.has(key)) return "text-[#6D28D9]";
+  return "text-[#6B6760]";
+}
 
 export function StatusBadge({
   status,
   label,
+  className = "",
 }: {
   status: string | null | undefined;
   label?: string;
+  className?: string;
 }) {
-  const key = (status || "").toLowerCase();
-
-  let dotCls = "bg-[#8A8884]";
-  let wrapCls = "bg-white text-[#44423E] border-[#E4E1DB]";
-
-  if (CRITICAL_STATUSES.has(key)) {
-    dotCls = "bg-[#B5503A]";
-    wrapCls = "bg-white text-[#9E3F2B] border-[#E2D4D0]";
-  } else if (POSITIVE_STATUSES.has(key)) {
-    dotCls = "bg-[#2F6B45]";
-    wrapCls = "bg-white text-[#171717] border-[#E2DFDA]";
-  } else if (ACTIVE_PENDING_STATUSES.has(key)) {
-    dotCls = "bg-[#C27828]";
-    wrapCls = "bg-white text-[#171717] border-[#E2DFDA]";
-  }
+  const textCls = getStatusTextClass(status);
 
   return (
     <span
-      className={`group/badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[5px] text-[12px] font-medium border whitespace-nowrap transition-all duration-150 hover:border-[#C5C0B8] ${wrapCls}`}
+      className={`inline-flex items-center text-[12.5px] font-medium tracking-[-0.005em] whitespace-nowrap transition-colors duration-150 ${textCls} ${className}`}
     >
-      <span
-        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-transform duration-150 group-hover/badge:scale-125 ${dotCls}`}
-      />
-      <span>{label || humanizeEnum(status)}</span>
+      {label || humanizeEnum(status)}
     </span>
   );
 }
