@@ -507,8 +507,8 @@ export function FinancePage() {
         <span
           className={`tabular-nums font-medium ${
             Number(i.outstanding_balance) > 0
-              ? "text-[#94611F]"
-              : "text-[#2F6B45]"
+              ? "text-[#B45309]"
+              : "text-[#157347]"
           }`}
         >
           {formatINR(i.outstanding_balance)}
@@ -588,7 +588,7 @@ export function FinancePage() {
           <button
             type="button"
             onClick={() => setSelectedPayroll(p)}
-            className="text-xs font-medium text-[#B5503A] hover:underline"
+            className="fg-press text-xs font-medium text-[#D94E34] hover:underline cursor-pointer"
           >
             Statement
           </button>
@@ -604,7 +604,7 @@ export function FinancePage() {
                     adjustment_notes: p.adjustment_notes || "",
                   });
                 }}
-                className="text-xs text-[#57544F] hover:underline"
+                className="fg-press text-xs text-[#57544F] hover:underline cursor-pointer"
               >
                 Adjust
               </button>
@@ -614,7 +614,7 @@ export function FinancePage() {
                   setModalError(null);
                   setPayPayrollTarget(p);
                 }}
-                className="text-xs font-medium text-[#2F6B45] hover:underline"
+                className="fg-press text-xs font-medium text-[#157347] hover:underline cursor-pointer"
               >
                 Mark Paid
               </button>
@@ -791,8 +791,8 @@ export function FinancePage() {
               <CheckCircle2
                 className={`w-4 h-4 ${
                   reconciliation.ledger_balances_match
-                    ? "text-[#2F6B45]"
-                    : "text-[#B5503A]"
+                    ? "text-[#157347]"
+                    : "text-[#C23B2B]"
                 }`}
               />
               <span className="font-medium text-[#171717]">
@@ -1096,10 +1096,10 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => setCreateMode("enrollment")}
-              className={`px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
+              className={`fg-btn px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "enrollment"
-                  ? "bg-[#1C1C1B] text-white"
-                  : "text-[#6E6C68] hover:text-[#171717]"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#6E6C68] hover:text-[#171717] hover:bg-[#FAF9F7]"
               }`}
             >
               From Enrolment
@@ -1107,10 +1107,10 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => setCreateMode("manual")}
-              className={`px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
+              className={`fg-btn px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "manual"
-                  ? "bg-[#1C1C1B] text-white"
-                  : "text-[#6E6C68] hover:text-[#171717]"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#6E6C68] hover:text-[#171717] hover:bg-[#FAF9F7]"
               }`}
             >
               Manual Line Item
