@@ -36,6 +36,21 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+export function isDemoJwt(token: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { is_demo?: unknown };
+    return payload.is_demo === true;
+  } catch {
+    return false;
+  }
+}
+
 type UnauthorizedHandler = () => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
 

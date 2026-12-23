@@ -6,6 +6,7 @@ from typing import Protocol
 import httpx
 
 from app.core.config import settings
+from app.core.context import demo_session_ctx
 from app.modules.notifications.models import (
     NotificationChannel,
     NotificationOutbox,
@@ -185,6 +186,9 @@ class MultiChannelProvider:
 
 
 def get_notification_provider() -> NotificationProvider:
+    if demo_session_ctx.get() is not None:
+        # Never send external SMTP/SMS/webhook notifications during isolated demo sessions
+        return LoggingNotificationProvider()
     mode = (settings.NOTIFICATION_PROVIDER or "logging").strip().lower()
     if mode == "external_strict":
         return UnconfiguredExternalProvider()

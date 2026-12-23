@@ -156,6 +156,15 @@ def _ist_iso(d: date, hh: int, mm: int = 0) -> str:
 
 
 def seed_demo_operations() -> None:
+    prev_demo_isolation = settings.DEMO_ISOLATION_ENABLED
+    settings.DEMO_ISOLATION_ENABLED = False
+    try:
+        _seed_demo_operations_impl()
+    finally:
+        settings.DEMO_ISOLATION_ENABLED = prev_demo_isolation
+
+
+def _seed_demo_operations_impl() -> None:
     seed_reference_and_demo_data(include_demo_fleet_and_staff=True)
     login_rate_limiter.reset()
 

@@ -6,9 +6,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
-from app.db.session import get_db
 from app.modules.finance.models import Invoice, InvoiceStatus, Payment
 from app.modules.finance.schemas import (
     EnrollmentInvoiceCreate,
@@ -68,7 +67,7 @@ def _visible_invoices_query(db: Session, user: User):
 )
 def create_manual_invoice(
     data: InvoiceCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_invoice(db, data, current_user)
@@ -82,7 +81,7 @@ def create_manual_invoice(
 def generate_enrollment_invoice(
     enrollment_id: int,
     data: EnrollmentInvoiceCreate | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_invoice_from_enrollment(
@@ -101,7 +100,7 @@ def generate_enrollment_invoice(
 def generate_extra_lesson_invoice(
     purchase_id: int,
     data: ExtraLessonInvoiceCreate | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_invoice_from_extra_lesson(
@@ -118,7 +117,7 @@ def list_invoices(
     invoice_status: InvoiceStatus | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = _visible_invoices_query(db, current_user)
@@ -139,7 +138,7 @@ def list_invoices(
 
 @router.get("/reconciliation")
 def payment_reconciliation(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return get_reconciliation_report(db)
@@ -148,7 +147,7 @@ def payment_reconciliation(
 @router.get("/invoices/{invoice_id}", response_model=InvoiceResponse)
 def get_invoice(
     invoice_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     invoice = db.scalar(
@@ -167,7 +166,7 @@ def get_invoice(
 def pay_invoice(
     invoice_id: int,
     data: PaymentRecordRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_payment(
@@ -183,7 +182,7 @@ def pay_invoice(
 def refund_invoice(
     invoice_id: int,
     data: RefundCreateRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return process_refund(
@@ -194,7 +193,7 @@ def refund_invoice(
 @router.get("/payments/{payment_id}/receipt")
 def get_payment_receipt(
     payment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     payment = db.get(Payment, payment_id)
@@ -222,7 +221,7 @@ def get_payment_receipt(
 def export_invoices_csv(
     student_id: int | None = None,
     invoice_status: InvoiceStatus | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = _visible_invoices_query(db, current_user)

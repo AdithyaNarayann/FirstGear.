@@ -17,6 +17,9 @@ os.environ["DB_NAME"] = settings.TEST_DB_NAME
 _tmp_storage = tempfile.mkdtemp(prefix="firstgear_test_docs_")
 settings.DOCUMENT_STORAGE_DIR = _tmp_storage
 settings.DB_NAME = settings.TEST_DB_NAME
+# Existing suite verifies real PostgreSQL flows using seeded demo-style accounts.
+# Isolated demo mode is explicitly tested in tests/test_demo_session_isolation.py.
+settings.DEMO_ISOLATION_ENABLED = False
 
 from app.core.rate_limit import login_rate_limiter  # noqa: E402
 from app.core.security import hash_password  # noqa: E402

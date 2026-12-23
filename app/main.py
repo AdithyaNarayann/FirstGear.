@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+import os
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request
@@ -14,6 +15,7 @@ from app.core.context import client_ip_ctx, request_id_ctx
 from app.core.exceptions import register_exception_handlers
 from app.db import models as _all_models  # noqa: F401
 from app.db.session import get_db
+from app.demo.manager import demo_session_manager
 
 logger = logging.getLogger("firstgear.app")
 
@@ -21,6 +23,38 @@ logger = logging.getLogger("firstgear.app")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     worker_task: asyncio.Task | None = None
+    demo_cleanup_task: asyncio.Task | None = None
+
+    if settings.DEMO_ISOLATION_ENABLED:
+        try:
+            web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))
+        except ValueError:
+            web_concurrency = 1
+        if web_concurrency > 1:
+            logger.warning(
+                "WEB_CONCURRENCY=%s detected while DEMO_ISOLATION_ENABLED=True; "
+                "in-memory demo sessions require a single worker (--workers 1).",
+                web_concurrency,
+            )
+
+        await asyncio.to_thread(demo_session_manager.warmup)
+        logger.info("Isolated demo canonical snapshot initialized")
+
+        async def _demo_cleanup_loop() -> None:
+            interval = max(5, settings.DEMO_CLEANUP_INTERVAL_SECONDS)
+            while True:
+                await asyncio.sleep(interval)
+                try:
+                    await asyncio.to_thread(
+                        demo_session_manager.cleanup_expired_sessions
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Demo session cleanup cycle failed")
+
+        demo_cleanup_task = asyncio.create_task(_demo_cleanup_loop())
+
     if settings.ENABLE_EMBEDDED_WORKER:
         from app.cli.notification_worker import run_worker_cycle
 
@@ -41,6 +75,14 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        if demo_cleanup_task is not None:
+            demo_cleanup_task.cancel()
+            try:
+                await demo_cleanup_task
+            except asyncio.CancelledError:
+                pass
+        if settings.DEMO_ISOLATION_ENABLED:
+            demo_session_manager.clear_all()
         if worker_task is not None:
             worker_task.cancel()
             try:

@@ -74,6 +74,16 @@ export const authApi = {
       skipAuthRedirect: true,
     }),
   me: () => apiRequest<User>("/api/v1/auth/me"),
+  refreshDemoSession: () =>
+    apiRequest<TokenResponse>("/api/v1/auth/demo-refresh", {
+      method: "POST",
+      skipAuthRedirect: true,
+    }),
+  logout: () =>
+    apiRequest<{ message: string }>("/api/v1/auth/logout", {
+      method: "POST",
+      skipAuthRedirect: true,
+    }),
   changePassword: (current_password: string, new_password: string) =>
     apiRequest<{ message: string }>("/api/v1/auth/change-password", {
       method: "POST",

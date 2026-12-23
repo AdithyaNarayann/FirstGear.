@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_roles
+from app.core.dependencies import get_active_db, require_roles
 from app.core.pagination import paginate_query
-from app.db.session import get_db
 from app.modules.admissions.models import (
     EnquirySource,
     Lead,
@@ -44,7 +43,7 @@ STAFF_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
 @router.post("/", response_model=LeadResponse, status_code=status.HTTP_201_CREATED)
 def create_lead(
     data: LeadCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_lead_record(db, data, current_user)
@@ -52,7 +51,7 @@ def create_lead(
 
 @router.get("/metrics", response_model=EnquiryMetricsResponse)
 def get_enquiry_metrics(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     total = int(db.scalar(select(func.count(Lead.id))) or 0)
@@ -86,7 +85,7 @@ def list_leads(
     assigned_staff_id: int | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -125,7 +124,7 @@ def list_leads(
 @router.get("/{lead_id}", response_model=LeadResponse)
 def get_lead(
     lead_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -140,7 +139,7 @@ def get_lead(
 def update_lead(
     lead_id: int,
     data: LeadUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return update_lead_record(db, lead_id, data, current_user)
@@ -150,7 +149,7 @@ def update_lead(
 def update_lead_status(
     lead_id: int,
     data: LeadStatusUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     lead = db.scalar(select(Lead).where(Lead.id == lead_id).with_for_update())
@@ -207,7 +206,7 @@ def update_lead_status(
 def create_follow_up(
     lead_id: int,
     data: LeadFollowUpCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return add_lead_follow_up(db, lead_id, data, current_user)
@@ -216,7 +215,7 @@ def create_follow_up(
 @router.get("/{lead_id}/follow-ups", response_model=list[LeadFollowUpResponse])
 def list_follow_ups(
     lead_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     lead = db.get(Lead, lead_id)
@@ -232,7 +231,7 @@ def list_follow_ups(
 @router.get("/{lead_id}/trial-bookings")
 def list_trial_bookings_for_lead(
     lead_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -257,7 +256,7 @@ def list_trial_bookings_for_lead(
 def schedule_trial_lesson(
     lead_id: int,
     data: TrialScheduleRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     from app.modules.scheduling.schemas import BookingResponse
@@ -276,7 +275,7 @@ def schedule_trial_lesson(
 def submit_trial_result(
     lead_id: int,
     data: TrialResultRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_trial_result_for_lead(db, lead_id, data, current_user)
@@ -286,7 +285,7 @@ def submit_trial_result(
 def convert_enquiry(
     lead_id: int,
     data: StudentConversionRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return convert_lead_to_student(db, lead_id, data, actor_user=current_user)

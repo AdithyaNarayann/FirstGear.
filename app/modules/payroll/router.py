@@ -2,8 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, require_roles
 from app.modules.identity.models import User, UserRole
 from app.modules.instructors.models import Instructor
 from app.modules.payroll.models import InstructorPayroll
@@ -30,7 +29,7 @@ router = APIRouter()
 )
 def generate_payroll(
     data: PayrollGenerateRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return generate_instructor_payroll(db, data, current_user)
@@ -39,7 +38,7 @@ def generate_payroll(
 @router.get("/", response_model=list[PayrollResponse])
 def list_payrolls(
     instructor_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.INSTRUCTOR)
     ),
@@ -66,7 +65,7 @@ def list_payrolls(
 @router.get("/{payroll_id}", response_model=PayrollResponse)
 def get_payroll(
     payroll_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.INSTRUCTOR)
     ),
@@ -87,7 +86,7 @@ def get_payroll(
 def adjust_payroll_entry(
     payroll_id: int,
     data: PayrollAdjustRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return adjust_payroll(db, payroll_id, data, current_user)
@@ -97,7 +96,7 @@ def adjust_payroll_entry(
 def mark_payroll_paid(
     payroll_id: int,
     data: PayrollPayRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return pay_payroll(db, payroll_id, data, current_user)

@@ -123,7 +123,7 @@ def _is_exclusion_violation(exc: IntegrityError) -> bool:
     if isinstance(orig, psycopg.errors.ExclusionViolation):
         return True
     sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
-    return sqlstate == "23P01"
+    return sqlstate == "23P01" or "exclusion violation" in str(orig or "").lower()
 
 
 def _validate_operating_hours(

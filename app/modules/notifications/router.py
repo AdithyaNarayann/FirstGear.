@@ -2,10 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
 from app.core.timezone import utc_now
-from app.db.session import get_db
 from app.modules.identity.models import User, UserRole
 from app.modules.notifications.models import (
     NotificationOutbox,
@@ -34,7 +33,7 @@ def list_notifications(
     event_type: str | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(NotificationOutbox)
@@ -55,7 +54,7 @@ def list_notifications(
 @router.post("/process-due", response_model=ProcessNotificationsResponse)
 def trigger_process_due(
     limit: int = Query(default=100, ge=1, le=500),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return process_due_notifications(db, limit=limit)
@@ -63,7 +62,7 @@ def trigger_process_due(
 
 @router.post("/scan-reminders", response_model=ScanRemindersResponse)
 def trigger_scan_reminders(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return scan_and_enqueue_reminders(db)
@@ -72,7 +71,7 @@ def trigger_scan_reminders(
 @router.post("/{notification_id}/retry", response_model=NotificationResponse)
 def retry_single_notification(
     notification_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return retry_notification(db, notification_id)
@@ -81,7 +80,7 @@ def retry_single_notification(
 @router.post("/{notification_id}/acknowledge", response_model=NotificationResponse)
 def acknowledge_notification(
     notification_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     item = db.scalar(

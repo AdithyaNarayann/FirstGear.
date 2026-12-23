@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
 from app.core.timezone import local_date_bounds_to_utc, local_date_range_to_utc
-from app.db.session import get_db
 from app.modules.identity.models import User, UserRole
 from app.modules.instructors.models import Instructor, VehicleCategory
 from app.modules.scheduling.models import (
@@ -106,7 +105,7 @@ def _visible_bookings_query(db: Session, user: User):
 @router.post("/shifts", response_model=ShiftResponse, status_code=201)
 def add_shift(
     data: ShiftCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_shift(db, data, current_user)
@@ -115,7 +114,7 @@ def add_shift(
 @router.get("/shifts", response_model=list[ShiftResponse])
 def list_shifts(
     instructor_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(InstructorShift).where(InstructorShift.is_active.is_(True))
@@ -130,7 +129,7 @@ def list_shifts(
 def patch_shift(
     shift_id: int,
     data: ShiftUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return update_shift(db, shift_id, data, current_user)
@@ -139,7 +138,7 @@ def patch_shift(
 @router.delete("/shifts/{shift_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_shift(
     shift_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     deactivate_shift(db, shift_id, current_user)
@@ -148,7 +147,7 @@ def remove_shift(
 @router.get("/classrooms", response_model=list[ClassroomResponse])
 def list_classrooms(
     include_inactive: bool = False,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Classroom)
@@ -160,7 +159,7 @@ def list_classrooms(
 @router.post("/classrooms", response_model=ClassroomResponse, status_code=201)
 def add_classroom(
     data: ClassroomCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_classroom(db, data, current_user)
@@ -170,7 +169,7 @@ def add_classroom(
 def patch_classroom(
     classroom_id: int,
     data: ClassroomUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return update_classroom(db, classroom_id, data, current_user)
@@ -179,7 +178,7 @@ def patch_classroom(
 @router.post("/leaves", response_model=LeaveResponse, status_code=201)
 def add_leave(
     data: LeaveCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_leave(db, data, current_user)
@@ -188,7 +187,7 @@ def add_leave(
 @router.post("/leaves/request", response_model=LeaveResponse, status_code=201)
 def submit_leave_request(
     data: InstructorLeaveSelfRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.INSTRUCTOR)),
 ):
     return request_instructor_leave(db, data=data, actor_user=current_user)
@@ -198,7 +197,7 @@ def submit_leave_request(
 def review_leave_request(
     leave_id: int,
     data: LeaveReviewRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return review_instructor_leave(
@@ -209,7 +208,7 @@ def review_leave_request(
 @router.get("/leaves", response_model=list[LeaveResponse])
 def list_leaves(
     instructor_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -230,7 +229,7 @@ def list_leaves(
 @router.post("/holidays", response_model=HolidayResponse, status_code=201)
 def add_holiday(
     data: HolidayCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return create_holiday(db, data, current_user)
@@ -238,7 +237,7 @@ def add_holiday(
 
 @router.get("/holidays", response_model=list[HolidayResponse])
 def list_holidays(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return db.scalars(
@@ -249,7 +248,7 @@ def list_holidays(
 @router.delete("/holidays/{holiday_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_holiday(
     holiday_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     delete_holiday(db, holiday_id, current_user)
@@ -272,7 +271,7 @@ def available_slots(
     vehicle_id: int | None = None,
     pickup_required: bool = False,
     slot_step_minutes: int = Query(default=30, ge=15, le=60),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_available_slots(
@@ -297,7 +296,7 @@ def available_slots(
 )
 def book_lesson(
     data: BookingCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -318,7 +317,7 @@ def list_bookings(
     end_date: date | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=200),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = _visible_bookings_query(db, current_user)
@@ -363,7 +362,7 @@ def list_bookings(
 @router.get("/bookings/{booking_id}", response_model=BookingResponse)
 def get_booking(
     booking_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     booking = db.scalar(
@@ -377,7 +376,7 @@ def get_booking(
 @router.get("/bookings/{booking_id}/context", response_model=BookingContextResponse)
 def booking_context(
     booking_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_booking_context(db, booking_id=booking_id, actor_user=current_user)
@@ -386,7 +385,7 @@ def booking_context(
 @router.get("/bookings/{booking_id}/events", response_model=list[BookingEventResponse])
 def get_booking_events(
     booking_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     booking = db.scalar(
@@ -405,7 +404,7 @@ def get_booking_events(
 def reschedule_booking(
     booking_id: int,
     data: BookingRescheduleRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -420,7 +419,7 @@ def reschedule_booking(
 def reassign_booking(
     booking_id: int,
     data: BookingReassignRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     booking = reassign_lesson_booking(
@@ -433,7 +432,7 @@ def reassign_booking(
 def patch_booking_pickup(
     booking_id: int,
     data: BookingPickupUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -448,7 +447,7 @@ def patch_booking_pickup(
 def cancel_booking(
     booking_id: int,
     data: BookingCancelRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),

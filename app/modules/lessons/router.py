@@ -3,8 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.modules.identity.models import User, UserRole
 from app.modules.lessons.models import CourseReview, DrivingSkill
 from app.modules.lessons.schemas import (
@@ -32,7 +31,7 @@ STAFF_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
 
 @router.get("/skills", response_model=list[DrivingSkillResponse])
 def list_skills(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return db.scalars(
@@ -49,7 +48,7 @@ def list_skills(
 )
 def create_skill(
     data: DrivingSkillCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     skill = DrivingSkill(
@@ -75,7 +74,7 @@ def create_skill(
 def complete_lesson(
     booking_id: int,
     data: LessonCompleteRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -88,7 +87,7 @@ def complete_lesson(
 @router.post("/bookings/{booking_id}/no-show", response_model=BookingResponse)
 def no_show_lesson(
     booking_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -101,7 +100,7 @@ def no_show_lesson(
 @router.get("/students/{student_id}/progress")
 def student_progress(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = assert_student_progress_access(db, student_id, current_user)
@@ -111,7 +110,7 @@ def student_progress(
 @router.get("/reviews", response_model=list[CourseReviewResponse])
 def list_reviews(
     student_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(CourseReview)
@@ -133,7 +132,7 @@ def list_reviews(
 def submit_review(
     review_id: int,
     data: CourseReviewSubmitRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),

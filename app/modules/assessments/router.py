@@ -3,8 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.modules.assessments.models import (
     PracticeTestAttempt,
     Question,
@@ -40,7 +39,7 @@ STAFF_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
 
 @router.get("/categories", response_model=list[QuestionCategoryResponse])
 def list_categories(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return db.scalars(
@@ -57,7 +56,7 @@ def list_categories(
 )
 def create_category(
     data: QuestionCategoryCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     cat = QuestionCategory(
@@ -82,7 +81,7 @@ def create_category(
 )
 def create_question(
     data: QuestionCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     if not db.get(QuestionCategory, data.category_id):
@@ -108,7 +107,7 @@ def create_question(
 def list_questions_admin(
     category_id: int | None = None,
     active_only: bool = True,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     """Admin-only question bank inspection (contains correct answers)."""
@@ -124,7 +123,7 @@ def list_questions_admin(
 def update_question(
     question_id: int,
     data: QuestionUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     q = db.get(Question, question_id)
@@ -150,7 +149,7 @@ def update_question(
 @router.get("/availability")
 def get_question_bank_availability(
     category_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     from sqlalchemy import func
@@ -196,7 +195,7 @@ def get_question_bank_availability(
 )
 def start_attempt(
     data: AttemptCreateRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -208,7 +207,7 @@ def start_attempt(
 def submit_attempt(
     attempt_id: int,
     data: AttemptSubmitRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -221,7 +220,7 @@ def submit_attempt(
 @router.get("/attempts/{attempt_id}")
 def get_attempt(
     attempt_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_attempt_detail(db, attempt_id=attempt_id, actor_user=current_user)
@@ -230,7 +229,7 @@ def get_attempt(
 @router.get("/students/{student_id}/attempts", response_model=list[AttemptResultResponse])
 def list_student_attempts(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = assert_student_progress_access(db, student_id, current_user)
@@ -263,7 +262,7 @@ def school_readiness_cohort(
     ready_only: bool | None = None,
     q: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=100, ge=1, le=200),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
     ),
@@ -274,7 +273,7 @@ def school_readiness_cohort(
 @router.get("/students/{student_id}/readiness", response_model=ReadinessResponse)
 def student_readiness(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = assert_student_progress_access(db, student_id, current_user)

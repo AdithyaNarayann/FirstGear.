@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_roles
+from app.core.dependencies import get_active_db, require_roles
 from app.core.pagination import paginate_query
 from app.core.timezone import local_date_range_to_utc
-from app.db.session import get_db
 from app.modules.audit.models import AuditLog
 from app.modules.audit.schemas import AuditLogListResponse, AuditLogResponse
 from app.modules.identity.models import User, UserRole
@@ -25,7 +24,7 @@ def list_audit_logs(
     end_date: date | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     query = select(AuditLog)
@@ -57,7 +56,7 @@ def list_audit_logs(
 @router.get("/{audit_id}", response_model=AuditLogResponse)
 def get_audit_log(
     audit_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     entry = db.get(AuditLog, audit_id)

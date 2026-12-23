@@ -4,9 +4,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
-from app.db.session import get_db
 from app.modules.audit.service import record_audit
 from app.modules.identity.models import User, UserRole
 from app.modules.students.models import Guardian, Student, StudentGuardian
@@ -49,7 +48,7 @@ SELF_EDITABLE_FIELDS = {
 @router.post("/", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 def create_student(
     data: StudentCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_student_direct(db, data, current_user)
@@ -60,7 +59,7 @@ def list_students(
     q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = visible_students_query(db, current_user)
@@ -90,7 +89,7 @@ def list_students(
 def list_student_account_candidates(
     q: str | None = Query(default=None, max_length=100),
     unlinked_only: bool = True,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     query = select(User).where(
@@ -111,7 +110,7 @@ def list_student_account_candidates(
 @router.patch("/me", response_model=StudentResponse)
 def update_my_student_profile(
     data: StudentSelfUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.STUDENT)),
 ):
     student = db.scalar(
@@ -150,7 +149,7 @@ def update_my_student_profile(
 @router.get("/{student_id}", response_model=StudentResponse)
 def get_student(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_visible_student(db, student_id, current_user)
@@ -159,7 +158,7 @@ def get_student(
 @router.get("/{student_id}/eligibility", response_model=StudentEligibilityResponse)
 def get_student_eligibility(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = get_visible_student(db, student_id, current_user)
@@ -186,7 +185,7 @@ def get_student_eligibility(
 def update_student(
     student_id: int,
     data: StudentUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -259,7 +258,7 @@ def update_student(
 def link_student_account(
     student_id: int,
     data: StudentAccountLink,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     student = db.scalar(
@@ -316,7 +315,7 @@ def link_student_account(
 @router.delete("/{student_id}/account", response_model=StudentResponse)
 def unlink_student_account(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     student = db.scalar(
@@ -351,7 +350,7 @@ def unlink_student_account(
 def add_guardian(
     student_id: int,
     data: GuardianCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     student = db.scalar(
@@ -479,7 +478,7 @@ def _serialize_guardian_link(guardian: Guardian, link: StudentGuardian) -> dict:
 @router.get("/{student_id}/guardians", response_model=list[GuardianResponse])
 def list_guardians(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = get_visible_student(db, student_id, current_user)
@@ -503,7 +502,7 @@ def update_guardian_link(
     student_id: int,
     guardian_id: int,
     data: GuardianUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     link = db.scalar(
@@ -554,7 +553,7 @@ def update_guardian_link(
 def remove_guardian(
     student_id: int,
     guardian_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     student = db.scalar(
@@ -612,7 +611,7 @@ def remove_guardian(
 @router.get("/{student_id}/history")
 def get_student_history(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     student = get_visible_student(db, student_id, current_user)

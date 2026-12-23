@@ -21,6 +21,8 @@ export interface TokenResponse {
   user_id: number;
   email: string;
   role: UserRole;
+  is_demo?: boolean;
+  demo_session_id?: string | null;
 }
 
 export interface PaginatedResponse<T> {

@@ -5,8 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.modules.audit.service import record_audit
 from app.modules.courses.models import Course, CourseComponent, CourseOfferStatus
 from app.modules.courses.schemas import (
@@ -69,7 +68,7 @@ def serialize_course(db: Session, course: Course) -> dict:
 @router.get("/", response_model=list[CourseResponse])
 def list_courses(
     active_only: bool = True,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Course)
@@ -83,7 +82,7 @@ def list_courses(
 def get_course_offers(
     student_id: int | None = None,
     offer_status: CourseOfferStatus | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return list_course_offers(
@@ -94,7 +93,7 @@ def get_course_offers(
 @router.post("/offers", response_model=CourseOfferResponse, status_code=201)
 def add_course_offer(
     data: CourseOfferCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST)
     ),
@@ -106,7 +105,7 @@ def add_course_offer(
 def respond_offer(
     offer_id: int,
     data: CourseOfferRespondRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -120,7 +119,7 @@ def respond_offer(
 def follow_up_offer(
     offer_id: int,
     data: CourseOfferFollowUpRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST)
     ),
@@ -133,7 +132,7 @@ def follow_up_offer(
 @router.get("/{course_id}", response_model=CourseResponse)
 def get_course(
     course_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     course = db.get(Course, course_id)
@@ -145,7 +144,7 @@ def get_course(
 @router.post("/", response_model=CourseResponse, status_code=201)
 def create_course(
     data: CourseCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     code = data.code.strip().upper()
@@ -204,7 +203,7 @@ def create_course(
 def update_course(
     course_id: int,
     data: CourseUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     course = db.scalar(
@@ -248,7 +247,7 @@ def update_course(
 def add_course_component(
     course_id: int,
     data: CourseComponentCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     course = db.scalar(
@@ -288,7 +287,7 @@ def update_course_component(
     course_id: int,
     component_id: int,
     data: CourseComponentUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     comp = db.scalar(
@@ -326,7 +325,7 @@ def update_course_component(
 def delete_course_component(
     course_id: int,
     component_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     comp = db.scalar(

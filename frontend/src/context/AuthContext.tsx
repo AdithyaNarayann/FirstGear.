@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import {
   getStoredToken,
+  isDemoJwt,
   registerUnauthorizedHandler,
   setStoredToken,
 } from "../api/client";
@@ -23,11 +24,34 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+let bootstrapAuthPromise: Promise<User | null> | null = null;
+
+async function initializeAuthSession(): Promise<User | null> {
+  const token = getStoredToken();
+  if (!token) {
+    return null;
+  }
+  try {
+    if (isDemoJwt(token)) {
+      const fresh = await authApi.refreshDemoSession();
+      setStoredToken(fresh.access_token);
+    }
+    return await authApi.me();
+  } catch {
+    setStoredToken(null);
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
+    const token = getStoredToken();
+    if (token && isDemoJwt(token)) {
+      void authApi.logout().catch(() => {});
+    }
     setStoredToken(null);
     setUser(null);
   }, []);
@@ -55,8 +79,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStoredToken(null);
       setUser(null);
     });
-    refreshUser();
-  }, [refreshUser]);
+
+    let cancelled = false;
+    if (!bootstrapAuthPromise) {
+      bootstrapAuthPromise = initializeAuthSession().finally(() => {
+        bootstrapAuthPromise = null;
+      });
+    }
+
+    void bootstrapAuthPromise.then((me) => {
+      if (!cancelled) {
+        setUser(me);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const tok = await authApi.login(email, password);

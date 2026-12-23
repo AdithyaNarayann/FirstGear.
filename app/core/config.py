@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 60
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
+    DEMO_ISOLATION_ENABLED: bool = True
+    DEMO_SESSION_TTL_SECONDS: int = 1800
+    DEMO_MAX_ACTIVE_SESSIONS: int = 100
+    DEMO_CLEANUP_INTERVAL_SECONDS: int = 60
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",

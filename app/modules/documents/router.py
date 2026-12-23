@@ -3,8 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.modules.documents.models import (
     DocumentOwnerType,
     DocumentType,
@@ -47,7 +46,7 @@ async def upload(
     notes: str | None = Form(default=None),
     replace_existing: bool = Form(default=False),
     file: UploadFile = File(...),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return await upload_document(
@@ -66,7 +65,7 @@ async def upload(
 @router.get("/students/{student_id}/kyc-status", response_model=StudentKycStatusResponse)
 def read_student_kyc_status(
     student_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_student_kyc_status(
@@ -80,7 +79,7 @@ def read_student_kyc_status(
 )
 def get_enrollment_terms(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_enrollment_terms_summary(
@@ -96,7 +95,7 @@ def get_enrollment_terms(
 def esign_enrollment(
     enrollment_id: int,
     data: ESignEnrollmentRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.STUDENT)
     ),
@@ -111,7 +110,7 @@ def list_documents(
     student_id: int | None = None,
     owner_type: DocumentOwnerType | None = None,
     verification_status: VerificationStatus | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return list_accessible_documents(
@@ -126,7 +125,7 @@ def list_documents(
 @router.get("/{doc_id}", response_model=DocumentResponse)
 def get_document_metadata(
     doc_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     return get_authorized_document(db, doc_id=doc_id, actor_user=current_user)
@@ -135,7 +134,7 @@ def get_document_metadata(
 @router.get("/{doc_id}/download")
 def download_document(
     doc_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     doc = get_authorized_document(db, doc_id=doc_id, actor_user=current_user)
@@ -154,7 +153,7 @@ def download_document(
 def verify_or_reject_document(
     doc_id: int,
     data: DocumentVerifyRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return verify_document(

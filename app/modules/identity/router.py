@@ -1,11 +1,22 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
+import jwt
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.config import settings
+from app.core.context import demo_session_ctx
+from app.core.dependencies import (
+    bearer_scheme,
+    get_active_db,
+    get_current_user,
+    open_real_db_for_request,
+    require_roles,
+)
 from app.core.pagination import paginate_query
 from app.core.rate_limit import enforce_login_rate_limit
-from app.db.session import get_db
+from app.core.security import create_access_token, decode_access_token
+from app.demo.manager import demo_session_manager
 from app.modules.identity.models import User, UserRole
 from app.modules.identity.schemas import (
     AdminUserCreate,
@@ -35,18 +46,115 @@ users_router = APIRouter()
 def login(
     request: Request,
     data: LoginRequest,
-    db: Session = Depends(get_db),
 ):
     enforce_login_rate_limit(request, str(data.email))
-    user, token = authenticate_user(
-        db, email=str(data.email), password=data.password
+    if settings.DEMO_ISOLATION_ENABLED and demo_session_manager.is_demo_email(
+        str(data.email)
+    ):
+        demo_user = demo_session_manager.authenticate_demo_user(
+            email=str(data.email),
+            password=data.password,
+        )
+        session = demo_session_manager.create_session_for_user(demo_user)
+        token = create_access_token(
+            user_id=demo_user.id,
+            role=demo_user.role.value,
+            is_demo=True,
+            demo_session_id=session.session_id,
+            demo_email=demo_user.email,
+        )
+        return TokenResponse(
+            access_token=token,
+            user_id=demo_user.id,
+            email=demo_user.email,
+            role=demo_user.role,
+            is_demo=True,
+            demo_session_id=session.session_id,
+        )
+
+    with open_real_db_for_request(request) as db:
+        user, token = authenticate_user(
+            db, email=str(data.email), password=data.password
+        )
+        return TokenResponse(
+            access_token=token,
+            user_id=user.id,
+            email=user.email,
+            role=user.role,
+            is_demo=False,
+        )
+
+
+@router.post("/demo-refresh", response_model=TokenResponse)
+def refresh_demo_session(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    """Discard the current demo session and issue a fresh canonical demo session."""
+    if not settings.DEMO_ISOLATION_ENABLED:
+        raise HTTPException(status_code=401, detail="Demo isolation is disabled")
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    try:
+        payload = decode_access_token(credentials.credentials)
+        user_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    if payload.get("is_demo") is not True:
+        raise HTTPException(status_code=401, detail="Not a demo session token")
+
+    old_sid = payload.get("sid")
+    token_email = payload.get("demo_email")
+    existing = demo_session_manager.acquire_session(
+        old_sid if isinstance(old_sid, str) else None
+    )
+    if existing is None or existing.user_id != user_id:
+        if existing is not None:
+            demo_session_manager.release_session(existing)
+        raise HTTPException(status_code=401, detail="Demo session expired or invalid")
+
+    session_email = existing.email
+    demo_session_manager.release_session(existing)
+
+    if token_email and str(token_email).lower() != session_email.lower():
+        raise HTTPException(status_code=401, detail="Demo session expired or invalid")
+
+    canonical_user = demo_session_manager.get_canonical_user(session_email)
+    if canonical_user is None:
+        raise HTTPException(status_code=401, detail="Demo account unavailable")
+
+    demo_session_manager.close_session(old_sid)
+    new_session = demo_session_manager.create_session_for_user(canonical_user)
+    new_token = create_access_token(
+        user_id=canonical_user.id,
+        role=canonical_user.role.value,
+        is_demo=True,
+        demo_session_id=new_session.session_id,
+        demo_email=canonical_user.email,
     )
     return TokenResponse(
-        access_token=token,
-        user_id=user.id,
-        email=user.email,
-        role=user.role,
+        access_token=new_token,
+        user_id=canonical_user.id,
+        email=canonical_user.email,
+        role=canonical_user.role,
+        is_demo=True,
+        demo_session_id=new_session.session_id,
     )
+
+
+@router.post("/logout", status_code=status.HTTP_200_OK)
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    if credentials is not None and settings.DEMO_ISOLATION_ENABLED:
+        try:
+            payload = decode_access_token(credentials.credentials)
+            if payload.get("is_demo") is True and isinstance(payload.get("sid"), str):
+                demo_session_manager.close_session(payload["sid"])
+        except jwt.InvalidTokenError:
+            pass
+    return {"message": "Logged out"}
 
 
 @router.post(
@@ -56,8 +164,14 @@ def login(
 )
 def register(
     data: RegisterRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
 ):
+    if (
+        settings.DEMO_ISOLATION_ENABLED
+        and demo_session_ctx.get() is None
+        and demo_session_manager.is_demo_email(str(data.email))
+    ):
+        raise HTTPException(status_code=409, detail="Email is already registered")
     return register_public_user(db, data)
 
 
@@ -69,7 +183,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 @router.post("/change-password", status_code=status.HTTP_200_OK)
 def change_password(
     data: PasswordChangeRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     change_own_password(
@@ -93,7 +207,7 @@ def change_password(
 )
 def create_user(
     data: AdminUserCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return create_user_by_admin(db, data, current_user)
@@ -106,7 +220,7 @@ def list_users(
     is_active: bool | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     query = select(User)
@@ -132,7 +246,7 @@ def list_users(
 @users_router.get("/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     user = db.get(User, user_id)
@@ -145,7 +259,7 @@ def get_user(
 def patch_user_role(
     user_id: int,
     data: UserRoleUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return update_user_role(
@@ -160,7 +274,7 @@ def patch_user_role(
 def patch_user_status(
     user_id: int,
     data: UserStatusUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return update_user_status(

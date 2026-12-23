@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
 from app.core.timezone import utc_now
-from app.db.session import get_db
 from app.modules.audit.service import record_audit
 from app.modules.identity.models import User, UserRole
 from app.modules.instructors.models import (
@@ -50,7 +49,7 @@ def _can_view_sensitive(user: User, instructor: Instructor) -> bool:
 )
 def register_instructor(
     data: InstructorCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return create_instructor(db, data, current_user)
@@ -64,7 +63,7 @@ def list_instructors(
     active_only: bool = True,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Instructor)
@@ -103,7 +102,7 @@ def list_instructors(
 
 @router.get("/me")
 def get_my_instructor_dashboard(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.INSTRUCTOR)),
 ):
     from app.modules.payroll.models import InstructorPayroll
@@ -182,7 +181,7 @@ def get_my_instructor_dashboard(
 @router.get("/{instructor_id}", response_model=InstructorResponse)
 def get_instructor(
     instructor_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     instructor = db.get(Instructor, instructor_id)
@@ -199,7 +198,7 @@ def get_instructor(
 def patch_instructor(
     instructor_id: int,
     data: InstructorUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return update_instructor(db, instructor_id, data, current_user)
@@ -208,7 +207,7 @@ def patch_instructor(
 @router.post("/{instructor_id}/deactivate", response_model=InstructorResponse)
 def deactivate_instructor(
     instructor_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     instructor = db.scalar(
@@ -234,7 +233,7 @@ def deactivate_instructor(
 def set_categories(
     instructor_id: int,
     data: InstructorCategoriesUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return replace_instructor_categories(
@@ -246,7 +245,7 @@ def set_categories(
 def list_instructor_lessons(
     instructor_id: int,
     upcoming_only: bool = False,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     from app.modules.scheduling.models import LessonBooking, LessonBookingStatus
@@ -278,7 +277,7 @@ def get_teaching_hours(
     instructor_id: int,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     instructor = db.get(Instructor, instructor_id)

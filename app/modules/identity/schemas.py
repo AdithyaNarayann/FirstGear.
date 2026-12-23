@@ -34,6 +34,8 @@ class TokenResponse(BaseModel):
     user_id: int
     email: EmailStr
     role: UserRole
+    is_demo: bool = False
+    demo_session_id: str | None = None
 
 
 class RegisterRequest(BaseModel):

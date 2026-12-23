@@ -6,8 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, require_roles
 from app.modules.analytics.service import (
     ReportingPeriod,
     get_instructor_analytics,
@@ -25,7 +24,7 @@ def owner_dashboard(
     period: ReportingPeriod = ReportingPeriod.MONTHLY,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return get_owner_dashboard(
@@ -37,7 +36,7 @@ def owner_dashboard(
 def instructor_metrics(
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return get_instructor_analytics(db, start_date=start_date, end_date=end_date)
@@ -47,7 +46,7 @@ def instructor_metrics(
 def vehicle_metrics(
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return get_vehicle_analytics(db, start_date=start_date, end_date=end_date)
@@ -57,7 +56,7 @@ def vehicle_metrics(
 def learner_progress_summary(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(
         require_roles(UserRole.ADMIN, UserRole.RECEPTIONIST)
     ),
@@ -70,7 +69,7 @@ def export_analytics_report(
     period: ReportingPeriod = ReportingPeriod.MONTHLY,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     dash = get_owner_dashboard(

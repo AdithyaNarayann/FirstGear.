@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.core.context import demo_session_ctx
 
 
 class StorageBackend(Protocol):
@@ -51,7 +52,43 @@ class LocalDiskStorageBackend:
             path.unlink()
 
 
+class DemoMemoryStorageBackend:
+    """Session-isolated in-memory document storage for temporary demo sessions."""
+
+    def __init__(self, blobs: dict[str, bytes]) -> None:
+        self._blobs = blobs
+
+    def _validate_key(self, storage_key: str) -> None:
+        if (
+            not storage_key
+            or "/" in storage_key
+            or "\\" in storage_key
+            or ".." in storage_key
+        ):
+            raise HTTPException(400, "Invalid storage key")
+
+    def save(self, *, extension: str, data: bytes) -> str:
+        safe_ext = extension.lower()
+        key = f"{uuid4().hex}{safe_ext}"
+        self._blobs[key] = bytes(data)
+        return key
+
+    def read(self, storage_key: str) -> bytes:
+        self._validate_key(storage_key)
+        data = self._blobs.get(storage_key)
+        if data is None:
+            raise HTTPException(404, "Stored document file not found")
+        return data
+
+    def delete(self, storage_key: str) -> None:
+        self._validate_key(storage_key)
+        self._blobs.pop(storage_key, None)
+
+
 def get_storage_backend() -> StorageBackend:
+    demo_session = demo_session_ctx.get()
+    if demo_session is not None:
+        return DemoMemoryStorageBackend(demo_session.doc_blobs)
     return LocalDiskStorageBackend(settings.DOCUMENT_STORAGE_DIR)
 
 

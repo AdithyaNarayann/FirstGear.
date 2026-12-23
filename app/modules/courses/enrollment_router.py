@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
-from app.db.session import get_db
 from app.modules.courses.models import (
     CreditLedgerEntry,
     Enrollment,
@@ -85,7 +84,7 @@ def get_visible_enrollment(
 @router.post("/", response_model=EnrollmentResponse, status_code=201)
 def create_new_enrollment(
     data: EnrollmentCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_enrollment(
@@ -135,7 +134,7 @@ def list_enrollments(
     student_id: int | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = visible_enrollment_query(db, current_user)
@@ -154,7 +153,7 @@ def list_enrollments(
 @router.get("/{enrollment_id}", response_model=EnrollmentResponse)
 def get_enrollment(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     enr = get_visible_enrollment(db, enrollment_id, current_user)
@@ -165,7 +164,7 @@ def get_enrollment(
 def activate(
     enrollment_id: int,
     data: EnrollmentActivateRequest | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     payload = data or EnrollmentActivateRequest()
@@ -181,7 +180,7 @@ def activate(
 @router.post("/{enrollment_id}/complete", response_model=EnrollmentResponse)
 def complete(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return complete_enrollment(db, enrollment_id, current_user.id)
@@ -191,7 +190,7 @@ def complete(
 def cancel(
     enrollment_id: int,
     data: EnrollmentCancelRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return cancel_enrollment(db, enrollment_id, data.reason, current_user.id)
@@ -200,7 +199,7 @@ def cancel(
 @router.get("/{enrollment_id}/credits", response_model=list[CreditBalanceResponse])
 def get_credit_balances(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     enrollment = get_visible_enrollment(db, enrollment_id, current_user)
@@ -213,7 +212,7 @@ def get_credit_balances(
 )
 def get_credit_ledger(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     enrollment = get_visible_enrollment(db, enrollment_id, current_user)
@@ -232,7 +231,7 @@ def get_credit_ledger(
 def adjust_credits(
     enrollment_id: int,
     data: CreditAdjustmentRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return adjust_enrollment_credits(
@@ -251,7 +250,7 @@ def adjust_credits(
 def purchase_extra_lessons(
     enrollment_id: int,
     data: ExtraLessonPurchaseCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_extra_lesson_purchase(
@@ -268,7 +267,7 @@ def purchase_extra_lessons(
 )
 def list_extra_lessons(
     enrollment_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     enrollment = get_visible_enrollment(db, enrollment_id, current_user)

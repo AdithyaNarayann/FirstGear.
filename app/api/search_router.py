@@ -2,8 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user
 from app.modules.admissions.models import Lead
 from app.modules.fleet.models import Vehicle
 from app.modules.identity.models import User, UserRole
@@ -20,7 +19,7 @@ STAFF_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
 def global_search(
     q: str = Query(min_length=1, max_length=100),
     limit: int = Query(default=6, ge=1, le=20),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     term = q.strip()

@@ -2,8 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
-from app.db.session import get_db
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.modules.identity.models import User, UserRole
 from app.modules.licensing.models import LicenceCase, RTOTestAttempt
 from app.modules.licensing.schemas import (
@@ -33,7 +32,7 @@ STAFF_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
 @router.post("/cases", response_model=LicenceCaseResponse, status_code=201)
 def open_licence_case(
     data: LicenceCaseCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_licence_case(db, data, current_user)
@@ -42,7 +41,7 @@ def open_licence_case(
 @router.get("/cases", response_model=list[LicenceCaseResponse])
 def list_licence_cases(
     student_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     if current_user.role in STAFF_ROLES:
@@ -76,7 +75,7 @@ def list_licence_cases(
 @router.get("/alerts/expiring", response_model=list[LicenceCaseResponse])
 def list_expiring_ll(
     days_ahead: int = Query(default=30, ge=0, le=180),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return get_expiring_learner_licences(db, days_ahead=days_ahead)
@@ -85,7 +84,7 @@ def list_expiring_ll(
 @router.get("/cases/{case_id}", response_model=LicenceCaseResponse)
 def get_licence_case(
     case_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     case = db.get(LicenceCase, case_id)
@@ -100,7 +99,7 @@ def get_licence_case(
 def record_ll(
     case_id: int,
     data: LearnersLicenceRecordRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_learners_licence(
@@ -116,7 +115,7 @@ def record_ll(
 def book_rto_test(
     case_id: int,
     data: RTOTestBookRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return book_rto_driving_test(
@@ -129,7 +128,7 @@ def book_rto_test(
 )
 def list_rto_tests(
     case_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     case = db.get(LicenceCase, case_id)
@@ -150,7 +149,7 @@ def list_rto_tests(
 def submit_rto_test_result(
     attempt_id: int,
     data: RTOTestResultRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_rto_test_result(
@@ -162,7 +161,7 @@ def submit_rto_test_result(
 def record_dl(
     case_id: int,
     data: DrivingLicenceRecordRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_final_driving_licence(

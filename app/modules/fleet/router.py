@@ -4,9 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import get_active_db, get_current_user, require_roles
 from app.core.pagination import paginate_query
-from app.db.session import get_db
 from app.modules.fleet.models import (
     MaintenanceStatus,
     TrafficFine,
@@ -66,7 +65,7 @@ OPS_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.INSTRUCTOR)
 )
 def register_vehicle(
     data: VehicleCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     return create_vehicle(db, data, current_user)
@@ -80,7 +79,7 @@ def list_vehicles(
     active_only: bool = True,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Vehicle)
@@ -112,7 +111,7 @@ def list_vehicles(
 @router.get("/alerts/expiries")
 def expiry_alerts(
     days_ahead: int = Query(default=30, ge=0, le=365),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return get_vehicle_expiry_alerts(db, days_ahead=days_ahead)
@@ -124,7 +123,7 @@ def fleet_operating_costs(
     category: VehicleExpenseCategory | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     if start_date and end_date and end_date < start_date:
@@ -141,7 +140,7 @@ def fleet_operating_costs(
 @router.get("/vehicles/{vehicle_id}", response_model=VehicleResponse)
 def get_vehicle(
     vehicle_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(get_current_user),
 ):
     vehicle = db.get(Vehicle, vehicle_id)
@@ -154,7 +153,7 @@ def get_vehicle(
 def patch_vehicle(
     vehicle_id: int,
     data: VehicleUpdate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return update_vehicle(db, vehicle_id, data, current_user)
@@ -168,7 +167,7 @@ def patch_vehicle(
 def block_vehicle_window(
     vehicle_id: int,
     data: VehicleAvailabilityBlockCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return add_vehicle_availability_block(db, vehicle_id, data, current_user)
@@ -182,7 +181,7 @@ def block_vehicle_window(
 def schedule_maintenance(
     vehicle_id: int,
     data: MaintenanceCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return create_maintenance_record(db, vehicle_id, data, current_user)
@@ -191,7 +190,7 @@ def schedule_maintenance(
 @router.get("/vehicles/{vehicle_id}/maintenance", response_model=list[MaintenanceResponse])
 def list_vehicle_maintenance(
     vehicle_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*OPS_ROLES)),
 ):
     return db.scalars(
@@ -205,7 +204,7 @@ def list_vehicle_maintenance(
 def list_all_maintenance(
     vehicle_id: int | None = None,
     maintenance_status: MaintenanceStatus | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*OPS_ROLES)),
 ):
     query = select(VehicleMaintenanceRecord)
@@ -222,7 +221,7 @@ def list_all_maintenance(
 def complete_maintenance(
     maintenance_id: int,
     data: MaintenanceCompleteRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return complete_maintenance_record(db, maintenance_id, data, current_user)
@@ -232,7 +231,7 @@ def complete_maintenance(
 def trigger_breakdown(
     vehicle_id: int,
     data: BreakdownReportRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*OPS_ROLES)),
 ):
     return report_vehicle_breakdown(db, vehicle_id, data, current_user)
@@ -246,7 +245,7 @@ def trigger_breakdown(
 def add_fuel_log(
     vehicle_id: int,
     data: FuelLogCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*OPS_ROLES)),
 ):
     return log_vehicle_fuel(db, vehicle_id, data, current_user)
@@ -255,7 +254,7 @@ def add_fuel_log(
 @router.get("/vehicles/{vehicle_id}/fuel", response_model=list[FuelLogResponse])
 def list_fuel_logs(
     vehicle_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*OPS_ROLES)),
 ):
     return db.scalars(
@@ -273,7 +272,7 @@ def list_fuel_logs(
 def add_traffic_fine(
     vehicle_id: int,
     data: TrafficFineCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_traffic_fine(db, vehicle_id, data, current_user)
@@ -282,7 +281,7 @@ def add_traffic_fine(
 @router.get("/fines", response_model=list[TrafficFineResponse])
 def list_fines(
     vehicle_id: int | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     query = select(TrafficFine)
@@ -294,7 +293,7 @@ def list_fines(
 @router.post("/fines/{fine_id}/pay", response_model=TrafficFineResponse)
 def mark_fine_paid(
     fine_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return pay_traffic_fine(db, fine_id, current_user)
@@ -308,7 +307,7 @@ def mark_fine_paid(
 def add_vehicle_expense(
     vehicle_id: int,
     data: VehicleExpenseCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     return record_vehicle_expense(db, vehicle_id, data, current_user)
@@ -320,7 +319,7 @@ def list_expenses(
     category: VehicleExpenseCategory | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     query = select(VehicleExpense)
@@ -345,7 +344,7 @@ def single_vehicle_operating_costs(
     vehicle_id: int,
     start_date: date | None = None,
     end_date: date | None = None,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_active_db),
     current_user: User = Depends(require_roles(*STAFF_ROLES)),
 ):
     if not db.get(Vehicle, vehicle_id):
