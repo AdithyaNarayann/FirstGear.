@@ -366,7 +366,7 @@ export function ProgressPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F0EDE8]">
                         <div className="text-sm font-medium text-[#171717]">
                           {ev.booking_number || `Booking #${ev.booking_id}`} — Overall Rating:{" "}
-                          <span className="text-[#B5503A]">
+                          <span className="text-[#D94E34] tabular-nums">
                             {ev.overall_rating}/5
                           </span>
                           {ev.instructor_name && (
@@ -382,49 +382,54 @@ export function ProgressPage() {
                       <p className="text-sm text-[#171717] mt-2">
                         {ev.summary_notes}
                       </p>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 text-[13px]">
-                        {ev.weak_areas && (
-                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
-                            <span className="font-semibold text-[#171717] block">
-                              Weak Areas
-                            </span>
-                            <span className="text-[#57544F]">{ev.weak_areas}</span>
-                          </div>
-                        )}
-                        {ev.improvement_areas && (
-                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
-                            <span className="font-semibold text-[#171717] block">
-                              Improvement Notes
-                            </span>
-                            <span className="text-[#57544F]">
-                              {ev.improvement_areas}
-                            </span>
-                          </div>
-                        )}
-                        {ev.recommended_next_practice && (
-                          <div className="bg-[#FAF9F7] border border-[#E4E1DB] rounded-[5px] p-2.5">
-                            <span className="font-semibold text-[#171717] block">
-                              Next Practice Recommendation
-                            </span>
-                            <span className="text-[#57544F]">
-                              {ev.recommended_next_practice}
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                      {(ev.weak_areas || ev.improvement_areas || ev.recommended_next_practice) && (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3 pt-3 border-t border-[#F0EDE8] text-[13px]">
+                          {ev.weak_areas && (
+                            <div>
+                              <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#C23B2B] block mb-0.5">
+                                Focus Areas
+                              </span>
+                              <span className="text-[#57544F]">{ev.weak_areas}</span>
+                            </div>
+                          )}
+                          {ev.improvement_areas && (
+                            <div>
+                              <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#B45309] block mb-0.5">
+                                Improvement Notes
+                              </span>
+                              <span className="text-[#57544F]">
+                                {ev.improvement_areas}
+                              </span>
+                            </div>
+                          )}
+                          {ev.recommended_next_practice && (
+                            <div>
+                              <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#1D4ED8] block mb-0.5">
+                                Next Practice
+                              </span>
+                              <span className="text-[#57544F]">
+                                {ev.recommended_next_practice}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {ev.skills.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mt-3">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 pt-2.5 border-t border-[#F0EDE8] text-[12.5px]">
                           {ev.skills.map((sk) => (
                             <span
                               key={sk.id}
-                              className={`text-xs px-2.5 py-1 rounded-[5px] border ${
+                              className={
                                 sk.weak_area_flagged
-                                  ? "bg-white border-[#DFD2CE] text-[#9E3F2B]"
-                                  : "bg-[#FAF9F7] border-[#EAE8E4] text-[#57544F]"
-                              }`}
+                                  ? "text-[#C23B2B] font-medium"
+                                  : "text-[#57544F]"
+                              }
                             >
-                              {sk.skill_name}: <strong>{sk.rating}/5</strong>
-                              {sk.weak_area_flagged ? " (Focus)" : ""}
+                              {sk.skill_name}{" "}
+                              <strong className="tabular-nums text-[#171717]">
+                                {sk.rating}/5
+                              </strong>
+                              {sk.weak_area_flagged ? " · Focus" : ""}
                             </span>
                           ))}
                         </div>
