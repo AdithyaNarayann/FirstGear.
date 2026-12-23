@@ -55,19 +55,19 @@ export function Tabs({
             }}
             type="button"
             onClick={() => onChange(tab.id)}
-            className={`group relative pb-3 pt-1 px-1 -mx-1 text-[14.5px] whitespace-nowrap transition-all duration-150 active:scale-[0.985] flex items-center gap-2 cursor-pointer shrink-0 rounded-t-[5px] ${
+            className={`fg-press group relative pb-3 pt-1 px-1 -mx-1 text-[14.5px] whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 cursor-pointer shrink-0 rounded-t-[5px] ${
               active
                 ? "text-[#171717] font-semibold"
-                : "text-[#8A8884] font-medium hover:text-[#171717] hover:bg-[#EFECE7]/45"
+                : "text-[#8A8884] font-medium hover:text-[#171717]"
             }`}
           >
             <span>{tab.label}</span>
             {tab.count !== undefined && (
               <span
-                className={`text-[12px] px-1.5 py-0.5 rounded-[4px] tabular-nums transition-colors duration-150 ${
+                className={`text-[12px] tabular-nums transition-colors duration-150 ${
                   active
-                    ? "bg-[#EFECE7] text-[#171717]"
-                    : "bg-[#F3F1ED] text-[#6E6C68] group-hover:bg-[#EAE7E1]"
+                    ? "text-[#D94E34] font-semibold"
+                    : "text-[#9C9993] group-hover:text-[#57544F]"
                 }`}
               >
                 {tab.count}
@@ -83,7 +83,7 @@ export function Tabs({
             width: `${indicator.width}px`,
             transform: `translateX(${indicator.left}px)`,
           }}
-          className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#1C1C1B] rounded-full transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#D94E34] rounded-full transition-all duration-220 ease-[cubic-bezier(0.22,1.15,0.36,1)]"
         />
       )}
     </div>
