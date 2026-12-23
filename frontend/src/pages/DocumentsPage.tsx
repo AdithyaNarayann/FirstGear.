@@ -361,7 +361,7 @@ export function DocumentsPage() {
               e.stopPropagation();
               void handleDownload(d);
             }}
-            className="text-xs font-medium text-[#B5503A] hover:underline inline-flex items-center gap-1"
+            className="fg-press text-xs font-medium text-[#2563EB] hover:text-[#D94E34] hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Download
           </button>
@@ -374,7 +374,7 @@ export function DocumentsPage() {
                 setVerifyDecision("verified");
                 setVerifyTarget(d);
               }}
-              className="text-xs font-medium text-[#2F6B45] hover:underline"
+              className="fg-press text-xs font-medium text-[#157347] hover:underline cursor-pointer"
             >
               Review
             </button>
@@ -494,17 +494,21 @@ export function DocumentsPage() {
             {kycStatus.slots.map((slot) => (
               <div
                 key={slot.document_type}
-                className={`rounded-[6px] border px-2.5 py-2 text-xs ${
-                  slot.status === "valid"
-                    ? "border-[#CDE2D4] bg-[#F3FAF5]"
-                    : slot.status === "pending"
-                    ? "border-[#E6D6B5] bg-[#FFFBEB]"
-                    : "border-[#EAE8E4] bg-[#FAF9F7]"
-                }`}
+                className="rounded-[6px] border border-[#EAE8E4] bg-[#FAF9F7] px-3 py-2 text-xs"
               >
                 <div className="font-medium text-[#171717] truncate">{slot.label}</div>
                 <div className="mt-1 flex items-center justify-between gap-1">
-                  <span className="text-[11px] uppercase tracking-wide text-[#57544F]">
+                  <span
+                    className={`text-[11.5px] font-medium ${
+                      slot.status === "valid"
+                        ? "text-[#157347]"
+                        : slot.status === "pending"
+                        ? "text-[#B45309]"
+                        : slot.status === "expired" || slot.status === "rejected"
+                        ? "text-[#C23B2B]"
+                        : "text-[#8A8884]"
+                    }`}
+                  >
                     {slot.status === "valid"
                       ? "Valid (Reuse)"
                       : humanizeEnum(slot.status)}
@@ -646,7 +650,7 @@ export function DocumentsPage() {
             );
             if (!slot || slot.status !== "valid") return null;
             return (
-              <div className="rounded-[6px] border border-[#CDE2D4] bg-[#F3FAF5] p-3 text-xs text-[#2F6B45] space-y-2">
+              <div className="rounded-[6px] border border-[#EAE8E4] border-l-[3px] border-l-[#157347] bg-[#FAF9F7] p-3 text-xs text-[#157347] space-y-2">
                 <div>
                   Valid verified {slot.label} (Document #{slot.document_id}
                   {slot.expiry_date ? `, expires ${formatDateIST(slot.expiry_date)}` : ""}) is already available for reuse — no need to re-collect it from the learner.
