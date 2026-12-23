@@ -58,6 +58,10 @@ flowchart LR
     class F goal
 ```
 
+<p align="center">
+  <img src="docs/assets/divider.svg" alt="" width="100%" />
+</p>
+
 ## Built Not to Break
 
 Most software assumes polite users clicking one button at a time. Driving schools do not run like that.
@@ -71,94 +75,57 @@ Most software assumes polite users clicking one button at a time. Driving school
 
 ## Demo Environment
 
-FirstGear includes an intentional, isolated demonstration architecture (`DEMO_ISOLATION_ENABLED=true`) so reviewers and evaluators can actively operate the platform without altering permanent application data.
+Public demos usually break the moment two reviewers test at once—or leave permanent test data in PostgreSQL. **FirstGear** gives every demo login a disposable sandbox that behaves like production and resets on refresh.
 
-When a reviewer signs in with a designated demo account, the backend creates a disposable, session-scoped workspace initialized from an in-memory canonical snapshot of the demo dataset (`CanonicalDemoSnapshot`). Within that session, the reviewer interacts with real API endpoints, validations, constraints, and role-based permissions across the application just as they would in normal usage. Uploaded files stay in a session-scoped in-memory blob store (`DemoMemoryStorageBackend`), and demo notification triggers use non-external logging (`LoggingNotificationProvider`) so demo exploration produces no disk or external messaging side effects.
+| Demo Safeguard | How FirstGear Keeps It Isolated |
+| :--- | :--- |
+| **Independent reviewer sessions** | Every demo login spawns its own in-memory dataset and file store (`DemoSession`), scoped to a unique JWT `sid`. |
+| **PostgreSQL stays untouched** | Demo traffic routes through `get_active_db` with a `before_cursor_execute` PG guard—no schema changes, and real accounts still persist normally. |
+| **Clean resets & expiry** | In-app navigation preserves edits; browser refresh issues a fresh baseline (`/api/v1/auth/demo-refresh`), and logout, TTL (`1800`s), or single-worker restart clears temporary data. |
 
-### Temporary Data Isolation
-
-All Create, Read, Update, and Delete (CRUD) operations performed during a demo session execute against that session's temporary data environment rather than permanently mutating PostgreSQL records:
-
-- **Independent reviewer sessions:** Each demo login issues a signed JWT containing a unique session identifier (`sid`) backed by its own isolated in-memory SQLite connection and document store (`DemoSession`), with per-session request serialization.
-- **Session-consistent state:** Changes made during a demo session persist across pages and subsequent API requests for that reviewer.
-- **Cross-reviewer isolation:** Modifications, creations, or deletions made by one reviewer are never visible to and cannot affect other reviewers.
-- **Reset on refresh:** Client-side route navigation keeps the current session intact, whereas a full browser refresh invokes `POST /api/v1/auth/demo-refresh` during app initialization (`AuthProvider`), retiring the previous session and issuing a fresh session loaded with the original demo dataset.
-- **Automatic cleanup:** Temporary session state is discarded on explicit logout (`POST /api/v1/auth/logout`), after inactivity expiration (`DEMO_SESSION_TTL_SECONDS`, default `1800`s) via background cleanup, when active sessions hit the configured cap (`DEMO_MAX_ACTIVE_SESSIONS`), or upon backend restart.
-
-### Database Architecture
-
-FirstGear maintains a strict runtime boundary between persistent production storage and disposable demo sessions without modifying the PostgreSQL schema or provisioning a separate external database:
-
-- **Persistent storage unchanged:** PostgreSQL (Supabase in deployment) remains the application's persistent database; its schema and existing persistent records are untouched by demo CRUD operations.
-- **Real user workflows preserved:** Non-demo user login, registration, and CRUD operations continue executing directly against PostgreSQL through `get_db` / `open_real_db_for_request`.
-- **Session-aware dependency routing & safety guard:** Domain routers depend on `get_active_db`, which routes authenticated demo tokens to the active `DemoSession` and rejects expired or invalid demo tokens with HTTP `401` so demo requests cannot fall through to PostgreSQL. A `before_cursor_execute` listener on the PostgreSQL engine also blocks queries whenever a demo session context (`demo_session_ctx`) is active.
-- **Deployment assumption:** Because isolated demo stores live in backend process memory (`DemoSessionManager`), deployments with `DEMO_ISOLATION_ENABLED=true` run with a single worker (`--workers 1`).
-
-### Why This Design?
-
-Treating the demo environment as an isolated, disposable layer lets evaluators:
-
-- Explore all available application modules using realistic seeded records.
-- Test full CRUD workflows end to end while preserving role-based restrictions and business rules.
-- Experience realistic scheduling, billing, licensing, and progress flows with a clean initial state.
-- Experiment freely and reset back to the baseline dataset on browser refresh without risking persistent database integrity.
+<p align="center">
+  <img src="docs/assets/divider.svg" alt="" width="100%" />
+</p>
 
 ## Run It
 
 Requires Python `3.12+`, PostgreSQL `16` with `btree_gist`, and Node.js `20+`.
 
-Create the database, copy `.env.example` to `.env`, configure `DB_*` and `SECRET_KEY`, and include `"http://127.0.0.1:5173"` in `CORS_ORIGINS`:
+**1. Configure database & seed demo data** — copy `.env.example` to `.env`, set `DB_*` and `SECRET_KEY`, and include `"http://127.0.0.1:5173"` in `CORS_ORIGINS`:
 
 ```bash
 createdb -U postgres driving_school_db
 cp .env.example .env
-```
-
-Create a virtual environment, activate it (`.\env\Scripts\activate` on Windows or `source env/bin/activate` on macOS/Linux), then install dependencies, run migrations, and load the demo dataset:
-
-```bash
 python -m venv env
-```
-
-```bash
+# Activate: .\env\Scripts\activate (Windows) or source env/bin/activate (macOS/Linux)
 pip install -r requirements.txt
 alembic upgrade head
 python -m app.cli.seed_demo_data
 ```
 
-Install the frontend, then run the API and UI in separate terminals (optionally run `python -m app.cli.notification_worker` in a third terminal for queued reminder delivery):
+**2. Start the API & client** — run the backend and frontend in separate terminals (optionally run `python -m app.cli.notification_worker` for queued reminder delivery):
+
+```bash
+uvicorn app.main:app
+```
 
 ```bash
 cd frontend && cp .env.example .env && npm install
 npm run dev
 ```
 
-```bash
-uvicorn app.main:app
-```
-
-Verify the full backend suite (which recreates `TEST_DB_NAME` and runs all migrations automatically) and the frontend production bundle:
+**3. Verify** — run the backend integration suite (which recreates `TEST_DB_NAME` automatically) and the frontend production bundle:
 
 ```bash
 pytest -v
 cd frontend && npm run build
 ```
 
-<table align="center">
-  <tr>
-    <td valign="top">
-      <strong>Local Surfaces</strong><br /><br />
-      <strong>ERP Client</strong> · <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a><br />
-      <strong>Swagger API</strong> · <a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a><br />
-      <strong>Health Probes</strong> · <code>/health</code> and <code>/db-check</code><br />
-      <strong>Config Template</strong> · <a href=".env.example">.env.example</a>
-    </td>
-    <td valign="top">
-      <strong>Further Reading</strong><br /><br />
-      <strong>API Index</strong> · <a href="docs/API_REFERENCE.md">docs/API_REFERENCE.md</a><br />
-      <strong>Database Schema</strong> · <a href="docs/DATABASE_ARCHITECTURE.md">docs/DATABASE_ARCHITECTURE.md</a><br />
-      <strong>29-Step Lifecycle</strong> · <a href="docs/E2E_WORKFLOW.md">docs/E2E_WORKFLOW.md</a><br />
-      <strong>Walkthrough</strong> · <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Demo Video</a>
-    </td>
-  </tr>
-</table>
+<br />
+
+| Local Surfaces | Further Reading |
+| :--- | :--- |
+| **ERP Client** · [http://127.0.0.1:5173](http://127.0.0.1:5173) | **API Index** · [docs/API_REFERENCE.md](docs/API_REFERENCE.md) |
+| **Swagger API** · [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) | **Database Schema** · [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) |
+| **Health Probes** · `/health` · `/db-check` | **29-Step Lifecycle** · [docs/E2E_WORKFLOW.md](docs/E2E_WORKFLOW.md) |
+| **Config Template** · [.env.example](.env.example) | **Walkthrough** · [Demo Video](demo-output/FirstGear_Final_Reviewer_Demo.mp4) |
