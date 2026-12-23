@@ -916,7 +916,7 @@ export function SchedulingPage() {
                 }}
                 className={
                   viewMode === "calendar"
-                    ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#1C1C1B] bg-[#1C1C1B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
+                    ? "fg-btn fg-btn-primary h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#18181B] bg-[#18181B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
                     : btnSecondary
                 }
               >
@@ -931,7 +931,7 @@ export function SchedulingPage() {
                 }}
                 className={
                   viewMode === "table"
-                    ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#1C1C1B] bg-[#1C1C1B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
+                    ? "fg-btn fg-btn-primary h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#18181B] bg-[#18181B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
                     : btnSecondary
                 }
               >
@@ -952,7 +952,7 @@ export function SchedulingPage() {
                   }}
                   className={
                     needsReassignOnly
-                      ? "h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#B5503A] bg-[#F5EBE7] text-[#9E3F2B] px-3.5 text-[13px] font-medium cursor-pointer"
+                      ? "fg-btn fg-btn-danger h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#C23B2B] bg-[#FEF5F4] text-[#C23B2B] px-3.5 text-[13px] font-medium cursor-pointer"
                       : btnSecondary
                   }
                 >
@@ -1004,7 +1004,7 @@ export function SchedulingPage() {
                     <div
                       key={b.id}
                       onClick={() => openBookingDrawer(b)}
-                      className="group px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAF9F7] hover:shadow-[inset_3px_0_0_#B5503A] active:bg-[#F3F1ED] transition-all duration-150 cursor-pointer"
+                      className="group px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAF9F7] active:bg-[#F3F0EA] transition-colors duration-150 cursor-pointer"
                     >
                       <div className="flex items-center gap-4">
                         <div className="w-36 text-[13px] font-semibold text-[#171717] tabular-nums">
@@ -1012,12 +1012,12 @@ export function SchedulingPage() {
                           {formatTimeIST(b.end_time)}
                         </div>
                         <div>
-                          <div className="text-[14.5px] font-medium text-[#171717] flex items-center gap-2">
+                          <div className="text-[14.5px] font-medium text-[#171717] flex items-center gap-2.5">
                             <span>
                               {b.student_name || b.lead_name || "Learner"}
                             </span>
                             {b.needs_reassignment && (
-                              <span className="inline-flex items-center gap-1 text-[12px] text-[#9E3F2B] border border-[#DFD2CE] bg-white px-2 py-0.5 rounded-[4px]">
+                              <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#C23B2B]">
                                 <AlertTriangle className="w-3 h-3" />
                                 Needs Reassignment
                               </span>
@@ -1552,7 +1552,7 @@ export function SchedulingPage() {
                     setSelectedStartISO(slot.start_time);
                     setBookingErr(null);
                   }}
-                  className="px-2.5 py-1 rounded-[5px] border border-[#E2DFDA] bg-white text-xs text-[#171717] hover:bg-[#F3F1ED] cursor-pointer"
+                  className="fg-btn fg-btn-secondary px-2.5 py-1 rounded-[5px] border border-[#E2DFDA] bg-white text-xs text-[#171717] hover:border-[#D94E34]/45 hover:bg-[#FCFBF9] cursor-pointer"
                 >
                   {formatTimeIST(slot.start_time)}
                 </button>
@@ -1646,10 +1646,10 @@ export function SchedulingPage() {
                       key={slot.start_time}
                       type="button"
                       onClick={() => setSelectedStartISO(slot.start_time)}
-                      className={`px-3 py-1.5 rounded-[5px] text-xs font-medium border cursor-pointer ${
+                      className={`fg-btn px-3 py-1.5 rounded-[5px] text-xs font-medium border cursor-pointer ${
                         active
-                          ? "bg-[#1C1C1B] text-white border-[#1C1C1B]"
-                          : "bg-white text-[#57544F] border-[#EAE8E4] hover:bg-[#F5F3EF]"
+                          ? "bg-[#18181B] text-white border-[#18181B]"
+                          : "bg-white text-[#57544F] border-[#EAE8E4] hover:border-[#D94E34]/45 hover:text-[#171717] hover:bg-[#FCFBF9]"
                       }`}
                     >
                       {formatTimeIST(slot.start_time)}
