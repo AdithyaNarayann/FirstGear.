@@ -23,7 +23,7 @@ export function DataTable<T>({
   total,
   onPageChange,
   clientPageSize = 10,
-  maxBodyHeight = "max-h-[480px]",
+  maxBodyHeight = "none",
 }: {
   columns: ColumnDef<T>[];
   rows: T[];
@@ -63,8 +63,8 @@ export function DataTable<T>({
 
   if (error) {
     return (
-      <div className="rounded-[8px] border border-[#ECD1C9] bg-[#FBF0ED] p-4 flex items-center gap-2.5 text-sm text-[#9E3F2B]">
-        <AlertCircle className="w-4 h-4 text-[#B5503A] shrink-0" />
+      <div className="rounded-[8px] border border-[#EBD5D2] border-l-[3px] border-l-[#C23B2B] bg-[#FEF8F7] p-4 flex items-center gap-2.5 text-sm text-[#A32E20]">
+        <AlertCircle className="w-4 h-4 text-[#C23B2B] shrink-0" />
         <span>{error}</span>
       </div>
     );
@@ -144,7 +144,7 @@ export function DataTable<T>({
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={`text-[14px] text-[#171717] transition-all duration-150 ${
                       onRowClick
-                        ? "hover:bg-[#FAF9F7] hover:shadow-[inset_3px_0_0_#B5503A] active:bg-[#F3F1ED] cursor-pointer"
+                        ? "hover:bg-[#FAF9F7] active:bg-[#F3F0EA] cursor-pointer"
                         : "hover:bg-[#FCFBF9]"
                     }`}
                   >
@@ -178,7 +178,7 @@ export function DataTable<T>({
               type="button"
               disabled={effectivePage <= 1}
               onClick={() => handlePageChange(effectivePage - 1)}
-              className="p-2 rounded-[6px] border border-[#E2DFDA] bg-white text-[#57544F] hover:border-[#C5C0B8] hover:bg-[#F5F3EF] active:scale-[0.95] transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              className="fg-btn fg-btn-secondary p-2 rounded-[6px] border border-[#E2DFDA] bg-white text-[#57544F] hover:border-[#D94E34]/45 hover:text-[#171717] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -187,7 +187,7 @@ export function DataTable<T>({
               type="button"
               disabled={effectivePage >= totalPages}
               onClick={() => handlePageChange(effectivePage + 1)}
-              className="p-2 rounded-[6px] border border-[#E2DFDA] bg-white text-[#57544F] hover:border-[#C5C0B8] hover:bg-[#F5F3EF] active:scale-[0.95] transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              className="fg-btn fg-btn-secondary p-2 rounded-[6px] border border-[#E2DFDA] bg-white text-[#57544F] hover:border-[#D94E34]/45 hover:text-[#171717] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />
