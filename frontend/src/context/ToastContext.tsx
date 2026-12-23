@@ -34,18 +34,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`flex items-start gap-2.5 rounded-[8px] border px-3.5 py-2.5 text-[13px] shadow-md bg-white ${
+            className={`fg-animate-pop flex items-start gap-2.5 rounded-[8px] border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-md bg-white ${
               t.type === "error"
-                ? "border-[#ECD1C9] text-[#9E3F2B]"
+                ? "border-[#EBD5D2] border-l-[#C23B2B] text-[#A32E20]"
                 : t.type === "success"
-                ? "border-[#D4E6DA] text-[#171717]"
-                : "border-[#EAE8E4] text-[#171717]"
+                ? "border-[#D5E6DC] border-l-[#157347] text-[#171717]"
+                : "border-[#DCE6F7] border-l-[#2563EB] text-[#171717]"
             }`}
           >
             {t.type === "error" ? (
-              <AlertCircle className="w-4 h-4 text-[#B5503A] shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[#C23B2B] shrink-0 mt-0.5" />
+            ) : t.type === "info" ? (
+              <AlertCircle className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#2F6B45] shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-[#157347] shrink-0 mt-0.5" />
             )}
             <span className="flex-1 leading-snug">{t.message}</span>
             <button
@@ -53,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               onClick={() =>
                 setToasts((prev) => prev.filter((item) => item.id !== t.id))
               }
-              className="text-[#8A8884] hover:text-[#171717] cursor-pointer"
+              className="fg-press text-[#8A8884] hover:text-[#171717] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
