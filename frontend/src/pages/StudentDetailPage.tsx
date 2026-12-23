@@ -721,9 +721,9 @@ export function StudentDetailPage() {
                   render: (g) => (
                     <div>
                       <div className="font-medium text-[#171717]">
-                        {g.full_name}{" "}
+                        {g.full_name}
                         {g.is_primary && (
-                          <span className="ml-1.5 text-[11px] px-2 py-0.5 rounded-[4px] border border-[#E2DFDA] bg-white text-[#171717]">
+                          <span className="ml-2 text-[11.5px] font-medium text-[#1D4ED8]">
                             Primary
                           </span>
                         )}
@@ -768,9 +768,9 @@ export function StudentDetailPage() {
                               type="button"
                               disabled={!isStaff}
                               onClick={() => handleToggleGuardianPermission(g, p.field)}
-                              className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
+                              className={`fg-press px-2 py-0.5 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
                                 enabled
-                                  ? "border-[#5D4970] bg-[#F5F2F8] text-[#5D4970]"
+                                  ? "border-[#2563EB]/35 bg-[#EFF6FF] text-[#1D4ED8]"
                                   : "border-[#E2DFDA] bg-[#FAF9F7] text-[#8A8884]"
                               }`}
                               title={
@@ -1133,9 +1133,9 @@ export function StudentDetailPage() {
                       onClick={() =>
                         setSelectedCandidateId(chosen ? null : c.id)
                       }
-                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                      className={`fg-press w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
                         chosen
-                          ? "bg-[#F5F2F8] text-[#171717] font-medium"
+                          ? "bg-[#EFF6FF]/65 text-[#171717] font-medium"
                           : "hover:bg-white text-[#44423E]"
                       }`}
                     >
@@ -1144,10 +1144,8 @@ export function StudentDetailPage() {
                         <div className="text-[11px] text-[#73706B]">{c.email}</div>
                       </div>
                       <span
-                        className={`text-[11px] px-2 py-0.5 rounded border ${
-                          chosen
-                            ? "border-[#5D4970] text-[#5D4970] bg-white"
-                            : "border-[#E2DFDA] text-[#8A8884]"
+                        className={`text-[11.5px] font-medium ${
+                          chosen ? "text-[#1D4ED8]" : "text-[#8A8884]"
                         }`}
                       >
                         {chosen ? "Selected" : "Select"}
