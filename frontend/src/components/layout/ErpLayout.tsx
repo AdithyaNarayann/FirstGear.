@@ -304,16 +304,17 @@ export function ErpLayout() {
           <button
             type="button"
             onClick={() => navigate("/")}
-            className="flex items-center text-left cursor-pointer min-w-0"
+            className="fg-press flex items-center text-left cursor-pointer min-w-0"
           >
             <span className="text-[20px] font-semibold tracking-[-0.025em] text-[#171717] truncate">
               {isCompact ? "FG" : "FirstGear"}
+              <span className="text-[#D94E34]">.</span>
             </span>
           </button>
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
-            className="hidden lg:inline-flex p-1.5 rounded-[5px] text-[#8A8884] hover:text-[#171717] hover:bg-[#EAE7E1] cursor-pointer"
+            className="fg-press hidden lg:inline-flex p-1.5 rounded-[5px] text-[#8A8884] hover:text-[#D94E34] hover:bg-[#EAE7E1] cursor-pointer"
             title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
           >
             {isCompact ? (
@@ -341,12 +342,12 @@ export function ErpLayout() {
                   title={isCompact ? item.label : undefined}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
-                    `group flex items-center ${
+                    `fg-press group flex items-center ${
                       isCompact ? "justify-center px-2.5" : "gap-3 px-3"
                     } py-2.5 rounded-[6px] text-[14px] transition-all duration-150 ${
                       isActive
-                        ? "bg-[#F5EBE7] text-[#171717] font-medium [&_svg]:text-[#B5503A]"
-                        : "text-[#57544F] hover:bg-[#EFECE7] hover:text-[#171717] [&_svg]:transition-transform group-hover:[&_svg]:scale-105"
+                        ? "bg-[#FDF2EE] text-[#171717] font-medium [&_svg]:text-[#D94E34]"
+                        : "text-[#57544F] hover:bg-[#EFECE7]/80 hover:text-[#171717] hover:[&_svg]:text-[#D94E34] [&_svg]:transition-all group-hover:[&_svg]:scale-105"
                     }`
                   }
                 >
@@ -373,12 +374,12 @@ export function ErpLayout() {
                     title={isCompact ? item.label : undefined}
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
-                      `group flex items-center ${
+                      `fg-press group flex items-center ${
                         isCompact ? "justify-center px-2.5" : "gap-3 px-3"
                       } py-2.5 rounded-[6px] text-[14px] transition-all duration-150 ${
                         isActive
-                          ? "bg-[#F5EBE7] text-[#171717] font-medium [&_svg]:text-[#B5503A]"
-                          : "text-[#57544F] hover:bg-[#EFECE7] hover:text-[#171717] [&_svg]:transition-transform group-hover:[&_svg]:scale-105"
+                          ? "bg-[#FDF2EE] text-[#171717] font-medium [&_svg]:text-[#D94E34]"
+                          : "text-[#57544F] hover:bg-[#EFECE7]/80 hover:text-[#171717] hover:[&_svg]:text-[#D94E34] [&_svg]:transition-all group-hover:[&_svg]:scale-105"
                       }`
                     }
                   >
@@ -406,12 +407,12 @@ export function ErpLayout() {
             }
             onClick={() => setMobileMenuOpen(false)}
             className={({ isActive }) =>
-              `group flex items-center ${
+              `fg-press group flex items-center ${
                 isCompact ? "justify-center px-2.5" : "gap-3 px-3"
               } py-2.5 rounded-[6px] text-[14px] transition-all duration-150 ${
                 isActive
-                  ? "bg-[#F5EBE7] text-[#171717] font-medium [&_svg]:text-[#B5503A]"
-                  : "text-[#57544F] hover:bg-[#EFECE7] hover:text-[#171717] [&_svg]:transition-transform group-hover:[&_svg]:scale-105"
+                  ? "bg-[#FDF2EE] text-[#171717] font-medium [&_svg]:text-[#D94E34]"
+                  : "text-[#57544F] hover:bg-[#EFECE7]/80 hover:text-[#171717] hover:[&_svg]:text-[#D94E34] [&_svg]:transition-all group-hover:[&_svg]:scale-105"
               }`
             }
           >
@@ -424,7 +425,7 @@ export function ErpLayout() {
           <button
             type="button"
             onClick={() => setUserMenuOpen((v) => !v)}
-            className={`w-full flex items-center ${
+            className={`fg-press w-full flex items-center ${
               isCompact ? "justify-center" : "justify-between"
             } gap-2.5 px-2 py-1.5 rounded-[6px] hover:bg-[#EFECE7] transition-colors cursor-pointer`}
           >
@@ -437,8 +438,8 @@ export function ErpLayout() {
                   <div className="text-[13.5px] font-medium text-[#171717] truncate">
                     {user?.full_name || user?.email}
                   </div>
-                  <div className="text-[11.5px] text-[#8A8884] truncate">
-                    {humanizeEnum(user?.role)}
+                  <div className="truncate leading-tight">
+                    <StatusBadge status={user?.role} className="!text-[11.5px]" />
                   </div>
                 </div>
               )}
@@ -457,7 +458,7 @@ export function ErpLayout() {
                 <div className="text-[12px] text-[#8A8884] truncate">
                   {user?.email}
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1">
                   <StatusBadge status={user?.role} />
                 </div>
               </div>
@@ -467,7 +468,7 @@ export function ErpLayout() {
                   setUserMenuOpen(false);
                   navigate("/settings");
                 }}
-                className="w-full text-left px-3.5 py-2 text-[13px] text-[#171717] hover:bg-[#FAF9F7] flex items-center gap-2 cursor-pointer"
+                className="fg-press w-full text-left px-3.5 py-2 text-[13px] text-[#171717] hover:bg-[#FAF9F7] flex items-center gap-2 cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5 text-[#8A8884]" />
                 <span>
@@ -483,7 +484,7 @@ export function ErpLayout() {
                   logout();
                   navigate("/login");
                 }}
-                className="w-full text-left px-3.5 py-2 text-[13px] text-[#9E3F2B] hover:bg-[#FAF9F7] flex items-center gap-2 cursor-pointer"
+                className="fg-press w-full text-left px-3.5 py-2 text-[13px] text-[#C23B2B] hover:bg-[#FEF5F4] flex items-center gap-2 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -496,12 +497,12 @@ export function ErpLayout() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#FAF9F7] text-[#171717]">
+    <div className="h-screen overflow-hidden flex bg-[#FAF9F7] text-[#171717]">
       {/* Desktop Left Sidebar */}
       <aside
         className={`hidden lg:flex flex-col shrink-0 border-r border-[#EAE8E4] bg-[#F6F5F2] transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           collapsed ? "w-[72px]" : "w-[252px]"
-        } sticky top-0 h-screen`}
+        } h-full overflow-y-auto`}
       >
         {renderSidebarNav(collapsed)}
       </aside>
@@ -519,7 +520,7 @@ export function ErpLayout() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="h-[calc(100%-3rem)]">{renderSidebarNav(false)}</div>
+            <div className="h-[calc(100%-3rem)] overflow-y-auto">{renderSidebarNav(false)}</div>
           </div>
           <div
             className="flex-1 bg-[#171717]/25"
@@ -529,9 +530,9 @@ export function ErpLayout() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Minimal Top Utility Bar */}
-        <header className="h-16 border-b border-[#EAE8E4] bg-[#FAF9F7] px-6 lg:px-10 flex items-center justify-between sticky top-0 z-20">
+        <header className="h-16 shrink-0 border-b border-[#EAE8E4] bg-[#FAF9F7] px-6 lg:px-10 flex items-center justify-between z-20">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -550,7 +551,7 @@ export function ErpLayout() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center justify-between gap-3 h-9 px-3.5 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#C5C0B8] hover:bg-[#FAF9F7] active:scale-[0.98] text-[13px] text-[#8A8884] min-w-[150px] sm:min-w-[210px] transition-all duration-150 cursor-pointer"
+              className="fg-btn fg-btn-secondary inline-flex items-center justify-between gap-3 h-9 px-3.5 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#D94E34]/45 hover:bg-[#FCFBF9] text-[13px] text-[#8A8884] min-w-[150px] sm:min-w-[210px] cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
                 <Search className="w-4 h-4 text-[#8A8884]" />
@@ -572,7 +573,7 @@ export function ErpLayout() {
                   ? `Notifications (${unreadNotifCount} unread)`
                   : "Notifications"
               }
-              className="h-9 w-9 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#C5C0B8] hover:bg-[#F5F3EF] active:scale-[0.97] flex items-center justify-center text-[#57544F] hover:text-[#171717] transition-all duration-150 cursor-pointer"
+              className="fg-btn fg-btn-secondary h-9 w-9 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#D94E34]/45 hover:bg-[#FCFBF9] flex items-center justify-center text-[#57544F] hover:text-[#171717] cursor-pointer"
               aria-label="Notifications"
             >
               <Bell className="w-4 h-4" />
@@ -582,15 +583,15 @@ export function ErpLayout() {
               type="button"
               onClick={() => navigate("/scheduling")}
               title="Open today's live timetable"
-              className="hidden sm:inline-flex items-center gap-2 h-9 px-3.5 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#C5C0B8] hover:bg-[#F5F3EF] active:scale-[0.98] text-[13px] text-[#171717] font-medium tabular-nums transition-all duration-150 cursor-pointer"
+              className="fg-btn fg-btn-secondary hidden sm:inline-flex items-center gap-2 h-9 px-3.5 rounded-[6px] border border-[#E2DFDA] bg-white hover:border-[#2563EB]/45 hover:bg-[#FCFBF9] text-[13px] text-[#171717] font-medium tabular-nums cursor-pointer"
             >
-              <Calendar className="w-4 h-4 text-[#8A8884]" />
+              <Calendar className="w-4 h-4 text-[#2563EB]" />
               <span>{formatDateIST(todayLocalISO())}</span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 min-w-0 overflow-y-auto">
           <div
             key={pathname}
             className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 py-7 fg-animate-page"
@@ -662,7 +663,7 @@ export function ErpLayout() {
                     }
                   }}
                   placeholder="Type a name, phone, registration, or module (↑↓ Enter)..."
-                  className="w-full h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] placeholder:text-[#9C9993] pl-9 pr-3 text-[13.5px] focus:outline-none focus:border-[#1C1C1B]"
+                  className="w-full h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] placeholder:text-[#9C9993] pl-9 pr-3 text-[13.5px] focus:outline-none focus:border-[#D94E34] focus:ring-3 focus:ring-[#D94E34]/12 transition-all duration-150"
                 />
               </div>
 
@@ -689,8 +690,10 @@ export function ErpLayout() {
                         type="button"
                         onMouseEnter={() => setActiveSearchIdx(idx)}
                         onClick={() => selectIndex(idx)}
-                        className={`w-full text-left py-2.5 px-2.5 flex items-center justify-between gap-3 rounded-[6px] transition-colors cursor-pointer ${
-                          active ? "bg-[#F5EBE7]/70" : "hover:bg-[#FAF9F7]"
+                        className={`fg-press w-full text-left py-2.5 px-2.5 flex items-center justify-between gap-3 rounded-[6px] transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#FDF2EE]/75"
+                            : "hover:bg-[#FAF9F7]"
                         }`}
                       >
                         <div>
@@ -704,7 +707,7 @@ export function ErpLayout() {
                         <div className="flex items-center gap-2 shrink-0">
                           <StatusBadge status={res.type} />
                           {active && (
-                            <ArrowRight className="w-3.5 h-3.5 text-[#B5503A]" />
+                            <ArrowRight className="w-3.5 h-3.5 text-[#D94E34]" />
                           )}
                         </div>
                       </button>
@@ -722,12 +725,18 @@ export function ErpLayout() {
                       type="button"
                       onMouseEnter={() => setActiveSearchIdx(overallIdx)}
                       onClick={() => selectIndex(overallIdx)}
-                      className={`w-full text-left py-2.5 px-2.5 flex items-center justify-between gap-3 rounded-[6px] transition-colors cursor-pointer ${
-                        active ? "bg-[#F5EBE7]/70" : "hover:bg-[#FAF9F7]"
+                      className={`fg-press w-full text-left py-2.5 px-2.5 flex items-center justify-between gap-3 rounded-[6px] transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#FDF2EE]/75"
+                          : "hover:bg-[#FAF9F7]"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-[#8A8884] shrink-0">
+                        <span
+                          className={`shrink-0 transition-colors ${
+                            active ? "text-[#D94E34]" : "text-[#8A8884]"
+                          }`}
+                        >
                           {item.icon}
                         </span>
                         <div className="min-w-0">
@@ -742,7 +751,7 @@ export function ErpLayout() {
                       <ArrowRight
                         className={`w-3.5 h-3.5 shrink-0 transition-all ${
                           active
-                            ? "text-[#B5503A] translate-x-0.5"
+                            ? "text-[#D94E34] translate-x-0.5"
                             : "text-[#C5C0B8]"
                         }`}
                       />
@@ -794,7 +803,7 @@ export function ErpLayout() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-medium text-[#171717] group-hover:text-[#B5503A] transition-colors">
+                  <div className="font-medium text-[#171717] group-hover:text-[#D94E34] transition-colors">
                     {n.subject || humanizeEnum(n.event_type)}
                   </div>
                   <StatusBadge status={n.status} />
@@ -811,7 +820,7 @@ export function ErpLayout() {
                         e.stopPropagation();
                         void handleAck(n.id);
                       }}
-                      className="inline-flex items-center gap-1 text-[#171717] hover:text-[#B5503A] font-medium cursor-pointer transition-colors"
+                      className="fg-press inline-flex items-center gap-1 text-[#D94E34] hover:text-[#B83B23] font-medium cursor-pointer transition-colors"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Acknowledge
