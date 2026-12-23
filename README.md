@@ -2,7 +2,8 @@
   <img src="docs/assets/banner.svg" alt="FirstGear" width="100%" />
 
   <p>
-    <strong>A full-stack driving school ERP for places still running on notebooks, WhatsApp threads, and guesswork.</strong>
+    <strong>Because a driving school should not run on sticky notes and crossed fingers.</strong><br />
+    Enquiries, scheduling, fleet, GST billing, payroll, and RTO licensing in one place.
   </p>
 
   <p>
@@ -17,9 +18,9 @@
 
 Running a driving school looks easy until Tuesday at 7:00 AM.
 
-Two receptionists promise the same Swift to two learners. Nobody knows whether Aarav paid his second installment or has three rides left. A traffic challan arrives from last Thursday with no clue who held the keys, and an instructor swears he taught four extra lessons that aren't in the register.
+Two receptionists promise the same Swift to two learners. Nobody remembers whether Aarav paid his second installment or has three rides left. A traffic challan arrives from last Thursday with no clue who held the keys, and an instructor swears he taught four extra lessons that are not in the register.
 
-**FirstGear replaces the guesswork with one connected flow — where every step enforces the next.**
+**FirstGear turns that mess into one connected pipeline where the next step only unlocks when the previous one checks out.**
 
 <table>
   <tr>
@@ -29,7 +30,7 @@ Two receptionists promise the same Swift to two learners. Nobody knows whether A
     </td>
     <td width="33%" valign="top">
       <strong>2. Drive &amp; Track</strong><br /><br />
-      Slot booking only offers instructors on shift, cars out of maintenance, and real pickup buffers. Every completed ride updates cross-instructor skill ratings and ticks down one credit.
+      Slot booking only shows instructors on shift, cars out of maintenance, and real pickup buffers. Every completed ride logs skill ratings across instructors and spends one credit.
     </td>
     <td width="33%" valign="top">
       <strong>3. Licence &amp; Payday</strong><br /><br />
@@ -45,7 +46,7 @@ flowchart LR
     A["Enquiry & Trial"] --> B["KYC & GST Invoice"]
     B --> C["50%+ Paid: Credits"]
     C --> D["Conflict-Free Rides"]
-    D --> E["Theory & 30d LL"]
+    D --> E["Theory & 30-Day LL"]
     E --> F["RTO Test & Licence"]
 
     classDef step fill:#1C1B1A,stroke:#3A3835,color:#FAF9F7
@@ -58,71 +59,71 @@ flowchart LR
 
 ## Built Not to Break
 
-Most software assumes polite users clicking one button at a time. Driving schools don't run like that.
+Most software assumes polite users clicking one button at a time. Driving schools do not run like that.
 
 | What Usually Goes Wrong | What FirstGear Does Instead |
 | :--- | :--- |
 | Two people click "Book 7:00 AM" in the same millisecond | PostgreSQL GiST locks physically refuse overlapping car, instructor, or student slots. |
 | Someone tries to sneak ride #21 out of a 20-ride pack | A database trigger locks the credit ledger and stops balances from ever dipping below zero. |
-| You raise course fees and old receipts quietly mutate | Enrolments, GST invoices, and payroll snapshot prices at purchase — yesterday never shifts. |
-| Multiple workers wake up and spam the same reminder SMS | An advisory-locked outbox lets only one worker send reminders; KYC docs stay behind JWT auth. |
+| You raise course fees and old receipts quietly mutate | Enrolments, GST invoices, and payroll snapshot prices at purchase so yesterday never shifts. |
+| Multiple workers wake up and spam the same reminder SMS | An advisory-locked outbox lets only one worker send reminders while KYC files stay behind JWT auth. |
 
 ## Run It
 
-Requires Python `3.12+`, PostgreSQL `16` (`btree_gist`), and Node.js `20+`.
+Requires Python `3.12+`, PostgreSQL `16` with `btree_gist`, and Node.js `20+`.
+
+Create the database, copy `.env.example` to `.env`, configure `DB_*` and `SECRET_KEY`, and include `"http://127.0.0.1:5173"` in `CORS_ORIGINS`:
 
 ```bash
-# Database & config (add "http://127.0.0.1:5173" to CORS_ORIGINS in .env)
 createdb -U postgres driving_school_db
 cp .env.example .env
+```
 
-# Backend, migrations & demo data
+Create a virtual environment, activate it (`.\env\Scripts\activate` on Windows or `source env/bin/activate` on macOS/Linux), then install dependencies, run migrations, and load the demo dataset:
+
+```bash
 python -m venv env
-# Windows: .\env\Scripts\activate  |  macOS/Linux: source env/bin/activate
+```
+
+```bash
 pip install -r requirements.txt
 alembic upgrade head
 python -m app.cli.seed_demo_data
+```
 
-# Frontend
+Install the frontend, then run the API and UI in separate terminals (optionally run `python -m app.cli.notification_worker` in a third terminal for queued reminder delivery):
+
+```bash
 cd frontend && cp .env.example .env && npm install
+npm run dev
 ```
-
-Start the API, ERP client, and optional reminder worker in separate terminals:
 
 ```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-cd frontend && npm run dev
-python -m app.cli.notification_worker
+uvicorn app.main:app
 ```
 
-Verify everything anytime:
+Verify the full backend suite (which recreates `TEST_DB_NAME` and runs all migrations automatically) and the frontend production bundle:
 
 ```bash
-pytest -v                      # recreates TEST_DB_NAME and runs all migrations
-cd frontend && npm run build   # TypeScript check + Vite bundle
+pytest -v
+cd frontend && npm run build
 ```
 
-<details>
-<summary>Starting clean without demo data?</summary>
-
-```bash
-python -m app.cli.seed_data        # reference data + sample staff/fleet (or `seed_courses` for packages only)
-python -m app.cli.create_admin     # interactive admin setup (password >= 12 chars)
-```
-
-Run `python -m app.cli.seed_demo_data --reset` anytime in dev to wipe operational demo tables and re-seed fresh.
-
-</details>
-
----
-
-<div align="center">
-  <strong>ERP:</strong> <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a> ·
-  <strong>API Docs:</strong> <a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a> ·
-  <strong>Health:</strong> <code>/health</code> <code>/db-check</code><br />
-  <a href=".env.example">Config</a> ·
-  <a href="docs/API_REFERENCE.md">API Reference</a> ·
-  <a href="docs/DATABASE_ARCHITECTURE.md">Database Architecture</a> ·
-  <a href="docs/E2E_WORKFLOW.md">29-Step Walkthrough</a> ·
-  <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Demo Video</a>
-</div>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Local Surfaces</strong><br /><br />
+      <strong>ERP Client</strong> · <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a><br />
+      <strong>Swagger API</strong> · <a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a><br />
+      <strong>Health Probes</strong> · <code>/health</code> and <code>/db-check</code><br />
+      <strong>Config Template</strong> · <a href=".env.example">.env.example</a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Further Reading</strong><br /><br />
+      <strong>API Index</strong> · <a href="docs/API_REFERENCE.md">docs/API_REFERENCE.md</a><br />
+      <strong>Database Schema</strong> · <a href="docs/DATABASE_ARCHITECTURE.md">docs/DATABASE_ARCHITECTURE.md</a><br />
+      <strong>29-Step Lifecycle</strong> · <a href="docs/E2E_WORKFLOW.md">docs/E2E_WORKFLOW.md</a><br />
+      <strong>Walkthrough</strong> · <a href="demo-output/FirstGear_Final_Reviewer_Demo.mp4">Demo Video</a>
+    </td>
+  </tr>
+</table>

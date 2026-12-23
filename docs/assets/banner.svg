@@ -4,7 +4,7 @@
       <stop offset="0%" stop-color="#181817"/>
       <stop offset="100%" stop-color="#10100F"/>
     </linearGradient>
-    <radialGradient id="fg-glow" cx="38%" cy="50%" r="42%">
+    <radialGradient id="fg-glow" cx="39%" cy="50%" r="42%">
       <stop offset="0%" stop-color="#D94E34" stop-opacity="0.18"/>
       <stop offset="55%" stop-color="#D94E34" stop-opacity="0.04"/>
       <stop offset="100%" stop-color="#10100F" stop-opacity="0"/>
@@ -21,41 +21,33 @@
     </filter>
   </defs>
 
-  <!-- Canvas -->
   <rect width="1200" height="260" rx="20" fill="url(#fg-bg)"/>
   <rect width="1200" height="260" rx="20" fill="url(#fg-glow)"/>
   <rect x="1" y="1" width="1198" height="258" rx="19" fill="none" stroke="#2B2A27" stroke-width="2"/>
 
-  <!-- Centered Brand Lockup (Emblem + Wordmark) -->
   <g>
-    <!-- Shift-Gate Emblem (116x104 centered vertically at y=130) -->
-    <rect x="356" y="78" width="116" height="104" rx="22" fill="#1D1C1A" stroke="#32302C" stroke-width="1.5" filter="url(#fg-shadow)"/>
+    <rect x="366" y="78" width="116" height="104" rx="22" fill="#1D1C1A" stroke="#32302C" stroke-width="1.5" filter="url(#fg-shadow)"/>
 
-    <!-- Recessed Gate Channels -->
     <g stroke="#111110" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
-      <line x1="386" y1="104" x2="386" y2="156"/>
-      <line x1="414" y1="104" x2="414" y2="156"/>
-      <line x1="442" y1="104" x2="442" y2="156"/>
-      <line x1="386" y1="130" x2="442" y2="130"/>
+      <line x1="396" y1="104" x2="396" y2="156"/>
+      <line x1="424" y1="104" x2="424" y2="156"/>
+      <line x1="452" y1="104" x2="452" y2="156"/>
+      <line x1="396" y1="130" x2="452" y2="130"/>
     </g>
 
-    <!-- Active Shift Trace to 1st Gear -->
-    <polyline points="414,130 386,130 386,104" fill="none" stroke="url(#fg-track)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="414" cy="130" r="2.6" fill="#D94E34" opacity="0.8"/>
+    <polyline points="424,130 396,130 396,104" fill="none" stroke="url(#fg-track)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="424" cy="130" r="2.6" fill="#D94E34" opacity="0.8"/>
 
-    <!-- Inactive Gate Positions (2, 3, 4, 5, R) -->
-    <circle cx="386" cy="156" r="4.2" fill="#3A3834"/>
-    <circle cx="414" cy="104" r="4.2" fill="#3A3834"/>
-    <circle cx="414" cy="156" r="4.2" fill="#3A3834"/>
-    <circle cx="442" cy="104" r="4.2" fill="#3A3834"/>
-    <circle cx="442" cy="156" r="4.2" fill="#743428"/>
+    <circle cx="396" cy="156" r="4.2" fill="#3A3834"/>
+    <circle cx="424" cy="104" r="4.2" fill="#3A3834"/>
+    <circle cx="424" cy="156" r="4.2" fill="#3A3834"/>
+    <circle cx="452" cy="104" r="4.2" fill="#3A3834"/>
+    <circle cx="452" cy="156" r="4.2" fill="#743428"/>
 
-    <!-- 1st Gear Shifter Knob -->
-    <circle cx="386" cy="104" r="8.5" fill="#D94E34" filter="url(#fg-knob)"/>
-    <circle cx="386" cy="104" r="7.5" fill="none" stroke="#F6A998" stroke-opacity="0.55" stroke-width="1.2"/>
-    <circle cx="383.5" cy="101.5" r="2" fill="#FAF9F7" opacity="0.4"/>
+    <circle cx="396" cy="104" r="8.5" fill="#D94E34" filter="url(#fg-knob)"/>
+    <circle cx="396" cy="104" r="7.5" fill="none" stroke="#F6A998" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="393.5" cy="101.5" r="2" fill="#FAF9F7" opacity="0.4"/>
 
-    <!-- Wordmark -->
-    <text x="504" y="156" fill="#FAF9F7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="76" font-weight="700" letter-spacing="-2.6">FirstGear<tspan fill="#D94E34">.</tspan></text>
+    <text x="514" y="157" fill="#FAF9F7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="76" font-weight="700" letter-spacing="-2.6">FirstGear<tspan fill="#D94E34">.</tspan></text>
   </g>
 </svg>
