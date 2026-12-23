@@ -520,7 +520,7 @@ export function CoursesPage() {
                       {course.code}
                     </div>
                     <h3 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717] mt-1 flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-[#B5503A] group-hover:scale-110 transition-transform duration-200" />
+                      <BookOpen className="w-4 h-4 text-[#D94E34] group-hover:scale-110 transition-transform duration-200" />
                       {course.name}
                     </h3>
                   </div>
@@ -532,7 +532,7 @@ export function CoursesPage() {
                       {humanizeEnum(course.pricing_model)}
                     </div>
                     {Number(course.included_govt_fee_amount) > 0 && (
-                      <div className="text-[11px] text-[#5D4970] font-medium mt-0.5">
+                      <div className="text-[11px] text-[#1D4ED8] font-medium mt-0.5">
                         Incl. {formatINR(course.included_govt_fee_amount)} Govt RTO Fee
                       </div>
                     )}
@@ -597,8 +597,8 @@ export function CoursesPage() {
 
       {tab === "offers" && (
         <div className="space-y-4">
-          <div className="rounded-md border border-[#EAE8E4] bg-[#FAF9F7] p-3.5 text-xs text-[#57544F] flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#5D4970] shrink-0" />
+          <div className="rounded-md border border-[#EAE8E4] border-l-[3px] border-l-[#2563EB] bg-white p-3.5 text-xs text-[#57544F] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#2563EB] shrink-0" />
             <span>
               Post-licence course recommendations generated automatically upon passing the RTO driving test. Learners must explicitly consent before an enrolment is created.
             </span>
