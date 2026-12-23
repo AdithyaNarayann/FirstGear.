@@ -109,16 +109,16 @@ pytest -v
 cd frontend && npm run build
 ```
 
-<table>
+<table align="center">
   <tr>
-    <td width="50%" valign="top">
+    <td valign="top">
       <strong>Local Surfaces</strong><br /><br />
       <strong>ERP Client</strong> · <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a><br />
       <strong>Swagger API</strong> · <a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a><br />
       <strong>Health Probes</strong> · <code>/health</code> and <code>/db-check</code><br />
       <strong>Config Template</strong> · <a href=".env.example">.env.example</a>
     </td>
-    <td width="50%" valign="top">
+    <td valign="top">
       <strong>Further Reading</strong><br /><br />
       <strong>API Index</strong> · <a href="docs/API_REFERENCE.md">docs/API_REFERENCE.md</a><br />
       <strong>Database Schema</strong> · <a href="docs/DATABASE_ARCHITECTURE.md">docs/DATABASE_ARCHITECTURE.md</a><br />
