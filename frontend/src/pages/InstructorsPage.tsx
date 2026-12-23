@@ -230,12 +230,12 @@ export function InstructorsPage() {
             header: "Instructor",
             render: (i) => (
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-[#8A8884]" />
+                <UserCheck className="w-4 h-4 text-[#8A8984]" />
                 <div>
-                  <div className="font-medium text-[#171717]">
+                  <div className="font-medium text-[#141413]">
                     {i.full_name}
                   </div>
-                  <div className="text-[12.5px] text-[#73706B]">
+                  <div className="text-[12.5px] text-[#6B6A65]">
                     {i.employee_code} • {i.phone || "—"}
                   </div>
                 </div>
@@ -259,7 +259,7 @@ export function InstructorsPage() {
             render: (i) => (
               <div>
                 <div>{i.experience_years} yrs</div>
-                <div className="text-[12.5px] text-[#73706B]">
+                <div className="text-[12.5px] text-[#6B6A65]">
                   {formatDateIST(i.joining_date)}
                 </div>
               </div>
@@ -614,7 +614,7 @@ export function InstructorsPage() {
               />
             </div>
             <div className="flex items-end pb-1">
-              <label className="flex items-center gap-2 text-xs text-[#57544F] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#575652] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editForm.is_active}
