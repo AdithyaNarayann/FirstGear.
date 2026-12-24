@@ -83,6 +83,7 @@ import {
   btnSecondary,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 function shiftDateISO(iso: string, deltaDays: number): string {
@@ -203,7 +204,7 @@ function LessonTrendChart({
     <div className="w-full" onMouseLeave={() => setHoveredIdx(null)}>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-[156px] overflow-visible select-none"
+        className="w-full h-[108px] md:h-[156px] overflow-visible select-none"
         role="img"
         aria-label="Daily lesson volume trend"
       >
@@ -578,24 +579,134 @@ function AdminOwnerOverview() {
   return (
     <div>
       {/* Clean Aligned Top Breadcrumb + Title + Role Navigation Tabs */}
-      <div className="mb-7">
-        <div className="flex items-center gap-2 text-[12.5px] text-[#8A8884] mb-1.5">
+      <div className="mb-4 md:mb-7">
+        <div className="hidden md:flex items-center gap-2 text-[12.5px] text-[#8A8884] mb-1.5">
           <span>Admin</span>
           <span className="text-[#C5C0B8]">/</span>
           <span className="text-[#57544F] font-medium">FG-PUNE</span>
         </div>
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 mb-5">
-          <div>
-            <h1 className="text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-[#171717]">
-              School Command Center
-            </h1>
-            <p className="text-[14.5px] text-[#6E6C68] mt-1.5 leading-relaxed">
-              FG-PUNE · {data?.learners_and_enrolments.active_students ?? 0} active
-              students · {data?.utilisation.active_instructors ?? 0} instructors ·{" "}
-              {vehicles.length} vehicles
-            </p>
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 mb-4 md:mb-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-[22px] md:text-[32px] font-semibold tracking-[-0.025em] md:tracking-[-0.03em] leading-[1.2] md:leading-[1.15] text-[#171717]">
+                School Command Center
+              </h1>
+              <p className="text-[12.5px] md:text-[14.5px] text-[#6E6C68] mt-1 md:mt-1.5 leading-snug md:leading-relaxed">
+                <span className="md:hidden">
+                  FG-PUNE · {data?.learners_and_enrolments.active_students ?? 0} learners ·{" "}
+                  {data?.utilisation.active_instructors ?? 0} instructors · {vehicles.length} fleet
+                </span>
+                <span className="hidden md:inline">
+                  FG-PUNE · {data?.learners_and_enrolments.active_students ?? 0} active
+                  students · {data?.utilisation.active_instructors ?? 0} instructors ·{" "}
+                  {vehicles.length} vehicles
+                </span>
+              </p>
+            </div>
+
+            {/* Blended Mobile Quick Export/Share Icon Pill Group */}
+            <div className="flex md:hidden items-center gap-1.5 shrink-0 pt-0.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!data) return;
+                  const summary = [
+                    `FirstGear Driving School Report (${data.start_date} to ${data.end_date})`,
+                    `Today Net Collected: ${formatINR(incomeWindows?.dailyCash ?? "0")} | Week: ${formatINR(incomeWindows?.weeklyCash ?? "0")} | Month: ${formatINR(incomeWindows?.monthlyCash ?? "0")}`,
+                    `Period Net Cash: ${formatINR(data.financials.net_cash_collected_in_period)} | Billed Total: ${formatINR(data.financials.total_billed)}`,
+                    `School Fees: ${formatINR(data.financials.billed_school_service_fees)} | GST: ${formatINR(data.financials.billed_gst_tax)} | Govt RTO Fees: ${formatINR(data.financials.billed_govt_rto_fees)}`,
+                    `Extra Lessons: ${formatINR(data.financials.extra_lesson_revenue_billed)} | Licence Services: ${formatINR(data.financials.licence_service_revenue_billed)} | Refresher: ${formatINR(data.financials.refresher_lesson_revenue_billed)}`,
+                    `Outstanding Receivables: ${formatINR(data.financials.outstanding_receivables_total)}`,
+                    `Enquiry Conversion: ${data.enquiries.conversion_rate_percent}% | First-Attempt RTO Pass Rate: ${data.licensing.first_attempt_pass_rate_percent}%`,
+                  ].join("\n");
+                  try {
+                    await navigator.clipboard.writeText(summary);
+                    notify("Owner report summary copied for sharing");
+                  } catch {
+                    notify("Report summary prepared — export CSV for full records", "info");
+                  }
+                }}
+                aria-label="Share summary"
+                className="fg-press h-[38px] w-[38px] rounded-[9px] border border-[#E2DFDA] bg-white active:bg-[#F3F1ED] flex items-center justify-center text-[#57544F] cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const exportParams =
+                    period === "custom" && startDate && endDate
+                      ? { period, start_date: startDate, end_date: endDate }
+                      : { period };
+                  void analyticsApi.exportCsv(exportParams).catch((err) =>
+                    setError(
+                      err instanceof ApiError ? err.detail : "Analytics export failed"
+                    )
+                  );
+                }}
+                aria-label="Export CSV"
+                className="fg-press h-[38px] w-[38px] rounded-[9px] border border-[#E2DFDA] bg-white active:bg-[#F3F1ED] flex items-center justify-center text-[#57544F] cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          {/* Native Mobile Blended Segmented Period Capsule (< 768px) */}
+          <div className="md:hidden space-y-2">
+            <div className="grid grid-cols-4 p-1 rounded-[10px] bg-[#EFECE7]/85 border border-[#E6E2DA] gap-1">
+              {(
+                [
+                  { id: "daily", label: "Today" },
+                  { id: "weekly", label: "7 Days" },
+                  { id: "monthly", label: "Month" },
+                  { id: "custom", label: "Custom" },
+                ] as const
+              ).map((opt) => {
+                const active = period === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPeriod(opt.id)}
+                    className={`fg-press h-[34px] rounded-[7px] text-[12.5px] font-medium transition-all duration-200 cursor-pointer ${
+                      active
+                        ? "bg-white text-[#171717] font-semibold shadow-xs"
+                        : "text-[#6E6C68] active:text-[#171717]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {period === "custom" && (
+              <div className="fg-animate-fade grid grid-cols-2 gap-2 rounded-[10px] border border-[#EAE8E4] bg-white p-2.5">
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className={inputCls}
+                />
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className={inputCls}
+                />
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className={btnPrimary + " col-span-2"}
+                >
+                  Apply Date Range
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Controls (Unchanged >= 768px) */}
+          <div className="hidden md:flex flex-wrap items-center gap-2">
             <select
               value={period}
               onChange={(e) =>
@@ -603,7 +714,7 @@ function AdminOwnerOverview() {
                   e.target.value as "daily" | "weekly" | "monthly" | "custom"
                 )
               }
-              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
+              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717] min-w-[140px]"
             >
               <option value="daily">Today (Daily)</option>
               <option value="weekly">Last 7 Days</option>
@@ -654,8 +765,10 @@ function AdminOwnerOverview() {
                 }
               }}
               className={btnSecondary}
+              title="Share Summary"
             >
-              <Share2 className="w-4 h-4" /> Share Summary
+              <Share2 className="w-4 h-4" />
+              <span>Share Summary</span>
             </button>
             <button
               type="button"
@@ -671,8 +784,10 @@ function AdminOwnerOverview() {
                 );
               }}
               className={btnSecondary}
+              title="Export CSV"
             >
-              <Download className="w-4 h-4" /> Export CSV
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
             </button>
           </div>
         </div>
@@ -681,24 +796,228 @@ function AdminOwnerOverview() {
           activeTab={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Operations & Trend" },
-            { id: "financials", label: "Revenue & GST" },
+            { id: "overview", label: "Operations & Trend", mobileLabel: "Pulse" },
+            { id: "financials", label: "Revenue & GST", mobileLabel: "Revenue & GST" },
             {
               id: "instructors",
               label: "Instructor Utilisation",
+              mobileLabel: "Instructors",
               count: instRows.length,
             },
-            { id: "fleet", label: "Fleet & Costs", count: vehRows.length },
-            { id: "alerts", label: "Compliance Alerts", count: totalAlerts },
+            {
+              id: "fleet",
+              label: "Fleet & Costs",
+              mobileLabel: "Fleet",
+              count: vehRows.length,
+            },
+            {
+              id: "alerts",
+              label: "Compliance Alerts",
+              mobileLabel: "Alerts",
+              count: totalAlerts,
+            },
           ]}
         />
       </div>
 
       <ErrorAlert message={error} />
 
-      {/* OVERVIEW TAB — Ledgerline Asymmetric 2-Column Editorial Layout */}
+      {/* OVERVIEW TAB — Curated Mobile Experience + Desktop Editorial Layout */}
       {tab === "overview" && (
-        <div className="flex flex-col xl:flex-row fg-animate-fade">
+        <>
+          {/* Mobile-Built Owner Command View (<768px) */}
+          <div className="md:hidden space-y-4 fg-animate-fade">
+            {/* Hero Cash & Trend Card */}
+            <div className="rounded-[12px] border border-[#EAE8E4] bg-white p-4 space-y-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[11.5px] font-medium text-[#73706B]">
+                    Net cash collected
+                  </div>
+                  <div className="text-[30px] font-semibold tracking-[-0.03em] leading-tight text-[#171717] tabular-nums mt-0.5">
+                    {formatINR(
+                      data?.financials.net_cash_collected_in_period ?? "0"
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("alerts")}
+                  className={`fg-press min-h-[36px] px-3 inline-flex items-center rounded-full text-[12px] font-medium shrink-0 cursor-pointer ${
+                    totalAlerts > 0
+                      ? "bg-[#FEF5F4] text-[#C23B2B] border border-[#EBD5D2]"
+                      : "bg-[#F2FBF6] text-[#157347] border border-[#D5E6DC]"
+                  }`}
+                >
+                  {totalAlerts > 0 ? `${totalAlerts} Alert${totalAlerts > 1 ? "s" : ""}` : "All Clear"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate("/finance")}
+                className="fg-press flex items-center justify-between w-full min-h-[42px] text-[13px] text-[#6E6C68] pt-2 pb-0.5 border-t border-[#F0EDE8] cursor-pointer"
+              >
+                <span>Outstanding receivables</span>
+                <span className="font-semibold text-[#171717] tabular-nums inline-flex items-center gap-1">
+                  {formatINR(
+                    data?.financials.outstanding_receivables_total ?? "0"
+                  )}
+                  <ChevronRight className="w-3.5 h-3.5 text-[#8A8884]" />
+                </span>
+              </button>
+
+              <div className="pt-1">
+                <LessonTrendChart
+                  bookings={bookings}
+                  centerDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                />
+              </div>
+            </div>
+
+            {/* 2x2 Essential Business Pulse */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate("/students")}
+                className="fg-press text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 cursor-pointer"
+              >
+                <div className="text-[11.5px] text-[#73706B]">Active students</div>
+                <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {data?.learners_and_enrolments.active_students ?? 0}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/fleet")}
+                className="fg-press text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 cursor-pointer"
+              >
+                <div className="text-[11.5px] text-[#73706B]">Fleet ready</div>
+                <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {availableVehiclesCount} / {vehicles.length}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/enquiries")}
+                className="fg-press text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 cursor-pointer"
+              >
+                <div className="text-[11.5px] text-[#73706B]">Enquiry conversion</div>
+                <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-1">
+                  {data?.enquiries.conversion_rate_percent ?? 0}%
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("financials")}
+                className="fg-press text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 cursor-pointer"
+              >
+                <div className="text-[11.5px] text-[#73706B]">Op. margin</div>
+                <div className="text-[18px] font-semibold text-[#157347] tabular-nums mt-1 truncate">
+                  {formatINR(
+                    data?.costs_and_margin
+                      .estimated_operating_margin_on_tracked_costs ?? "0"
+                  )}
+                </div>
+              </button>
+            </div>
+
+            {/* Quick Primary Actions */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate("/scheduling")}
+                className={btnPrimary + " w-full !text-[13px]"}
+              >
+                <span>Timetable</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/enquiries")}
+                className={btnSecondary + " w-full !text-[13px]"}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Enquiry</span>
+              </button>
+            </div>
+
+            {/* Schedule Window Stepper + Mobile Lesson Cards */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between h-12 px-1.5 rounded-[10px] border border-[#E2DFDA] bg-white">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(shiftDateISO(selectedDate, -1))}
+                  className="fg-press w-[40px] h-[40px] flex items-center justify-center rounded-[8px] text-[#57544F] active:bg-[#F3F1ED] cursor-pointer"
+                  aria-label="Previous day"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="text-center">
+                  <span className="text-[13.5px] font-semibold text-[#171717] tabular-nums">
+                    {formatWeekdayDay(selectedDate)}
+                  </span>
+                  <span className="text-[12px] text-[#8A8884] ml-1.5 tabular-nums">
+                    · {dayBookings.length} lesson{dayBookings.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(shiftDateISO(selectedDate, 1))}
+                  className="fg-press w-[40px] h-[40px] flex items-center justify-center rounded-[8px] text-[#57544F] active:bg-[#F3F1ED] cursor-pointer"
+                  aria-label="Next day"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {loading ? (
+                <div className="rounded-[10px] border border-[#EAE8E4] bg-white py-6 text-center text-[13px] text-[#8A8884]">
+                  Loading lessons...
+                </div>
+              ) : visibleTableLessons.length === 0 ? (
+                <div className="rounded-[10px] border border-[#EAE8E4] bg-white py-6 text-center text-[13px] text-[#8A8884]">
+                  No active lessons scheduled for this day.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {visibleTableLessons.map((b) => (
+                    <button
+                      type="button"
+                      key={b.id}
+                      onClick={() => navigate("/scheduling")}
+                      className="fg-press w-full text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 active:bg-[#FAF9F7] cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-semibold text-[#D94E34] tabular-nums">
+                          {formatTimeIST(b.start_time)}
+                        </span>
+                        <StatusBadge status={b.status} />
+                      </div>
+                      <div className="text-[14.5px] font-medium text-[#171717] mt-1 truncate">
+                        {b.student_name || b.lead_name || "Trial Lead"}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[12px] text-[#6E6C68] mt-1">
+                        <span className="truncate">
+                          {b.instructor_name
+                            ? shortInstructorName(b.instructor_name)
+                            : "Unassigned"}{" "}
+                          · {b.vehicle_label?.split(" ")[0] || "—"}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#8A8884] shrink-0">
+                          {b.booking_number}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Desktop Ledgerline Asymmetric 2-Column Editorial Layout (Unchanged >=768px) */}
+          <div className="hidden md:flex flex-col xl:flex-row fg-animate-fade">
           {/* Left Main Column */}
           <div className="flex-1 min-w-0 xl:pr-6 space-y-8">
             {/* Hero Metric + Trend Chart */}
@@ -1053,14 +1372,58 @@ function AdminOwnerOverview() {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       {/* FINANCIALS & GST TAB */}
       {data && tab === "financials" && (
-        <div className="space-y-6 fg-animate-fade">
+        <div className="space-y-5 md:space-y-6 fg-animate-fade">
           {incomeWindows && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <>
+              <div className="md:hidden rounded-[10px] border border-[#EAE8E4] bg-white divide-y divide-[#F0EDE8]">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                      Today&apos;s Collected
+                    </div>
+                    <div className="text-[11.5px] text-[#73706B] tabular-nums">
+                      Billed: {formatINR(incomeWindows.dailyBilled)}
+                    </div>
+                  </div>
+                  <div className="text-[18px] font-semibold text-[#171717] tabular-nums">
+                    {formatINR(incomeWindows.dailyCash)}
+                  </div>
+                </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                      This Week&apos;s Collected
+                    </div>
+                    <div className="text-[11.5px] text-[#73706B] tabular-nums">
+                      Billed 7d: {formatINR(incomeWindows.weeklyBilled)}
+                    </div>
+                  </div>
+                  <div className="text-[18px] font-semibold text-[#171717] tabular-nums">
+                    {formatINR(incomeWindows.weeklyCash)}
+                  </div>
+                </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
+                      This Month&apos;s Collected
+                    </div>
+                    <div className="text-[11.5px] text-[#73706B] tabular-nums">
+                      Billed: {formatINR(incomeWindows.monthlyBilled)}
+                    </div>
+                  </div>
+                  <div className="text-[18px] font-semibold text-[#171717] tabular-nums">
+                    {formatINR(incomeWindows.monthlyCash)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden md:grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-4">
                 <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#7A7772]">
                   Today&apos;s Income (Collected)
@@ -1094,7 +1457,8 @@ function AdminOwnerOverview() {
                   Billed this month: {formatINR(incomeWindows.monthlyBilled)}
                 </div>
               </div>
-            </div>
+              </div>
+            </>
           )}
 
           <KpiStrip
@@ -1187,11 +1551,11 @@ function AdminOwnerOverview() {
                 Tracked Costs & Operating Margin
               </h3>
               <dl className="space-y-2.5 text-[13.5px]">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <dt className="text-[#6E6C68]">
                     School Fees Billed (Excl. GST & Govt)
                   </dt>
-                  <dd className="font-medium tabular-nums">
+                  <dd className="font-medium tabular-nums shrink-0">
                     {formatINR(
                       data.costs_and_margin.billed_school_fees_excl_gst_and_govt
                     )}
@@ -1326,6 +1690,24 @@ function AdminOwnerOverview() {
             rows={instRows}
             keyField={(r) => r.instructor_id}
             loading={loading}
+            mobileRender={(r) => (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium text-[#171717] truncate">
+                    {r.full_name}
+                  </div>
+                  <div className="text-[12px] text-[#73706B] font-mono">
+                    {r.employee_code} · {r.completed_lessons}{" "}
+                    {r.completed_lessons === 1 ? "lesson" : "lessons"}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-[15px] font-semibold text-[#171717] tabular-nums">
+                    {r.teaching_hours} hrs
+                  </div>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "code",
@@ -1384,6 +1766,26 @@ function AdminOwnerOverview() {
             rows={vehRows}
             keyField={(r) => r.vehicle_id}
             loading={loading}
+            mobileRender={(r) => (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-[#171717]">
+                    {r.registration_number}
+                  </span>
+                  <StatusBadge status={r.availability_status} />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[#6E6C68]">
+                  <span>
+                    {humanizeEnum(r.vehicle_type)} · {r.completed_lessons}{" "}
+                    {r.completed_lessons === 1 ? "ride" : "rides"}
+                    {r.breakdown_count > 0 ? ` · ${r.breakdown_count} brk` : ""}
+                  </span>
+                  <span className="font-medium text-[#171717] tabular-nums">
+                    {formatINR(r.operating_cost)}
+                  </span>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "reg",
@@ -1582,7 +1984,189 @@ function ReceptionOverview() {
   ).length;
 
   return (
-    <div className="flex flex-col xl:flex-row">
+    <>
+      {/* Native Mobile Front-Desk View (<768px) */}
+      <div className="md:hidden space-y-4">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] leading-[1.2] text-[#171717]">
+            Operations Desk
+          </h1>
+          <p className="text-[13px] text-[#6E6C68] mt-1">
+            Enquiries, trials, lessons, and fee collection
+          </p>
+        </div>
+
+        {/* Front-Desk Quick Action Strip */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => navigate("/enquiries")}
+            className="fg-press rounded-[10px] bg-[#18181B] text-white py-2.5 px-2 text-[12.5px] font-medium flex flex-col items-center justify-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Enquiry</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/scheduling")}
+            className="fg-press rounded-[10px] border border-[#E2DFDA] bg-white text-[#171717] py-2.5 px-2 text-[12.5px] font-medium flex flex-col items-center justify-center gap-1 cursor-pointer"
+          >
+            <Calendar className="w-4 h-4 text-[#2563EB]" />
+            <span>Timetable</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/finance")}
+            className="fg-press rounded-[10px] border border-[#E2DFDA] bg-white text-[#171717] py-2.5 px-2 text-[12.5px] font-medium flex flex-col items-center justify-center gap-1 cursor-pointer"
+          >
+            <Wallet className="w-4 h-4 text-[#D94E34]" />
+            <span>Collect Fee</span>
+          </button>
+        </div>
+
+        {/* Conversion & Live Counts */}
+        <div className="rounded-[12px] border border-[#EAE8E4] bg-white p-4 space-y-3">
+          {loading && !metrics ? (
+            <div className="space-y-3 animate-pulse">
+              <div className="h-3 w-28 rounded bg-[#F3F1ED]" />
+              <div className="h-7 w-20 rounded bg-[#F3F1ED]" />
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#F0EDE8]">
+                <div className="h-12 rounded-[8px] bg-[#FAF9F7]" />
+                <div className="h-12 rounded-[8px] bg-[#FAF9F7]" />
+                <div className="h-12 rounded-[8px] bg-[#FAF9F7]" />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <div>
+                  <div className="text-[11.5px] text-[#73706B]">Enquiry conversion</div>
+                  <div className="text-[28px] font-semibold tracking-[-0.03em] text-[#171717] tabular-nums leading-tight mt-0.5">
+                    {Number(metrics?.conversion_rate_percent ?? 0)
+                      .toFixed(1)
+                      .replace(/\.0$/, "")}
+                    %
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/enquiries")}
+                  className="fg-press min-h-[36px] inline-flex items-center text-[12.5px] font-medium text-[#2563EB] cursor-pointer"
+                >
+                  {metrics?.converted_count ?? 0} of {metrics?.total_enquiries ?? 0} →
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#F0EDE8] text-center">
+                <button
+                  type="button"
+                  onClick={() => navigate("/students")}
+                  className="fg-press rounded-[8px] bg-[#FAF9F7] py-2 px-1 cursor-pointer"
+                >
+                  <div className="text-[16px] font-semibold text-[#171717] tabular-nums">
+                    {studentsTotal}
+                  </div>
+                  <div className="text-[11px] text-[#73706B]">Students</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/fleet")}
+                  className="fg-press rounded-[8px] bg-[#FAF9F7] py-2 px-1 cursor-pointer"
+                >
+                  <div className="text-[16px] font-semibold text-[#171717] tabular-nums">
+                    {availableVehiclesCount}/{vehicles.length}
+                  </div>
+                  <div className="text-[11px] text-[#73706B]">Fleet Ready</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/enquiries")}
+                  className="fg-press rounded-[8px] bg-[#FAF9F7] py-2 px-1 cursor-pointer"
+                >
+                  <div className="text-[16px] font-semibold text-[#171717] tabular-nums">
+                    {(metrics?.total_enquiries ?? 0) - (metrics?.converted_count ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-[#73706B]">Open Leads</div>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Date Stepper & Day Lessons */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between h-12 px-1.5 rounded-[10px] border border-[#E2DFDA] bg-white">
+            <button
+              type="button"
+              onClick={() => setSelectedDate(shiftDateISO(selectedDate, -1))}
+              className="fg-press w-[40px] h-[40px] flex items-center justify-center rounded-[8px] text-[#57544F] active:bg-[#F3F1ED] cursor-pointer"
+              aria-label="Previous day"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <div className="text-center">
+              <span className="text-[13.5px] font-semibold text-[#171717] tabular-nums">
+                {formatWeekdayDay(selectedDate)}
+              </span>
+              <span className="text-[12px] text-[#8A8884] ml-1.5 tabular-nums">
+                · {dayBookings.length} lesson{dayBookings.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(shiftDateISO(selectedDate, 1))}
+              className="fg-press w-[40px] h-[40px] flex items-center justify-center rounded-[8px] text-[#57544F] active:bg-[#F3F1ED] cursor-pointer"
+              aria-label="Next day"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="rounded-[10px] border border-[#EAE8E4] bg-white py-6 text-center text-[13px] text-[#8A8884]">
+              Loading timetable...
+            </div>
+          ) : visibleLessons.length === 0 ? (
+            <div className="rounded-[10px] border border-[#EAE8E4] bg-white py-6 text-center text-[13px] text-[#8A8884]">
+              No active bookings found.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {visibleLessons.map((b) => (
+                <button
+                  type="button"
+                  key={b.id}
+                  onClick={() => navigate("/scheduling")}
+                  className="fg-press w-full text-left rounded-[10px] border border-[#EAE8E4] bg-white p-3.5 active:bg-[#FAF9F7] cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-[#D94E34] tabular-nums">
+                      {formatTimeIST(b.start_time)}
+                    </span>
+                    <StatusBadge status={b.status} />
+                  </div>
+                  <div className="text-[14.5px] font-medium text-[#171717] mt-1 truncate">
+                    {b.student_name || b.lead_name || "Trial Lead"}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[12px] text-[#6E6C68] mt-1">
+                    <span className="truncate">
+                      {b.instructor_name
+                        ? shortInstructorName(b.instructor_name)
+                        : "Unassigned"}{" "}
+                      · {b.vehicle_label?.split(" ")[0] || "—"}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#8A8884] shrink-0">
+                      {b.booking_number}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop Receptionist View (Unchanged >=768px) */}
+      <div className="hidden md:flex flex-col xl:flex-row">
       {/* Main Editorial Area */}
       <div className="flex-1 min-w-0 xl:pr-6 space-y-8">
         <div>
@@ -1893,7 +2477,8 @@ function ReceptionOverview() {
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1936,22 +2521,24 @@ function InstructorOverview() {
             : "Today's lessons, teaching hours, and vehicle status"
         }
         actions={
-          <>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => navigate("/fleet")}
-              className={btnSecondary}
+              className={btnSecondary + " w-full sm:w-auto !px-3 md:!px-4"}
             >
-              Report Vehicle Issue
+              <span className="md:hidden">Report Issue</span>
+              <span className="hidden md:inline">Report Vehicle Issue</span>
             </button>
             <button
               type="button"
               onClick={() => navigate("/scheduling")}
-              className={btnPrimary}
+              className={btnPrimary + " w-full sm:w-auto !px-3 md:!px-4"}
             >
-              Open Lesson Schedule
+              <span className="md:hidden">My Schedule</span>
+              <span className="hidden md:inline">Open Lesson Schedule</span>
             </button>
-          </>
+          </div>
         }
       />
 
@@ -1997,6 +2584,40 @@ function InstructorOverview() {
         loading={loading}
         emptyTitle="No upcoming lessons scheduled"
         onRowClick={() => navigate("/scheduling")}
+        mobileRender={(b) => (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-semibold text-[#D94E34] tabular-nums">
+                {formatDateTimeIST(b.start_time)}
+              </span>
+              <StatusBadge status={b.status} />
+            </div>
+            <div className="text-[14.5px] font-medium text-[#171717] truncate">
+              {b.student_name || b.lead_name || "Trial Learner"}
+            </div>
+            {b.vehicle_label && (
+              <div className="text-[12px] text-[#57544F] leading-snug">
+                {b.vehicle_label}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px] text-[#6E6C68]">
+              <span
+                className={
+                  b.pickup_required
+                    ? "text-[#B45309] font-medium leading-snug min-w-0"
+                    : "min-w-0"
+                }
+              >
+                {b.pickup_required
+                  ? `Pickup: ${b.pickup_address || "Required"}`
+                  : "At School"}
+              </span>
+              <span className="font-mono text-[11px] text-[#8A8884] shrink-0">
+                {b.booking_number}
+              </span>
+            </div>
+          </div>
+        )}
         columns={[
           {
             key: "ref",
@@ -2207,33 +2828,52 @@ function StudentOverview() {
         title={student ? `Hello, ${student.full_name}` : "Learner Portal"}
         subtitle="Track your driving lessons, credits, theory readiness, and licence milestones"
         actions={
-          <>
-            {student && (
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+              {student && (
+                <button
+                  type="button"
+                  onClick={openSelfEdit}
+                  className={btnSecondary + " w-full sm:w-auto !px-3 md:!px-4"}
+                >
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="md:hidden">Contact & Pickup</span>
+                  <span className="hidden md:inline">Edit Contact & Pickup</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={openSelfEdit}
-                className={btnSecondary}
+                onClick={() => navigate("/assessments")}
+                className={btnSecondary + " w-full sm:w-auto !px-3 md:!px-4"}
               >
-                <Edit3 className="w-3.5 h-3.5" /> Edit Contact & Pickup
+                <span className="md:hidden">Practice Test</span>
+                <span className="hidden md:inline">Take Practice Test</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => navigate("/assessments")}
-              className={btnSecondary}
-            >
-              Take Practice Test
-            </button>
+            </div>
             <button
               type="button"
               onClick={() => navigate("/scheduling")}
-              className={btnPrimary}
+              className={btnPrimary + " w-full sm:w-auto"}
             >
               Book Lesson
             </button>
-          </>
+          </div>
         }
       />
+
+      {loading && !student && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="rounded-[10px] border border-[#EAE8E4] bg-white px-3.5 py-3 min-h-[78px] space-y-2 animate-pulse"
+            >
+              <div className="h-3 w-20 bg-[#F3F1ED] rounded" />
+              <div className="h-5 w-12 bg-[#F3F1ED] rounded" />
+            </div>
+          ))}
+        </div>
+      )}
 
       {!loading && !student && (
         <div className="rounded-[8px] border border-[#E2DFDA] bg-[#FAF9F7] p-4 text-sm text-[#44423E] mb-5">
@@ -2322,18 +2962,18 @@ function StudentOverview() {
               onSubmit={handleSubmitReview}
               className="rounded-[8px] border border-[#E2DFDA] bg-white p-4 mb-5 flex flex-col sm:flex-row sm:items-end gap-3"
             >
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-[#171717]">
                   Course Completion Review Requested
                 </div>
                 <p className="text-[13px] text-[#57544F] mt-0.5 mb-2">
                   Congratulations! Share feedback on your training experience.
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={reviewRating}
                     onChange={(e) => setReviewRating(Number(e.target.value))}
-                    className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] px-3 text-[13.5px]"
+                    className="h-11 md:h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] px-3 text-[13.5px]"
                   >
                     {[5, 4, 3, 2, 1].map((n) => (
                       <option key={n} value={n}>
@@ -2350,7 +2990,7 @@ function StudentOverview() {
                   />
                 </div>
               </div>
-              <button type="submit" className={btnPrimary}>
+              <button type="submit" className={btnPrimary + " w-full sm:w-auto"}>
                 Submit Review
               </button>
             </form>
@@ -2367,6 +3007,26 @@ function StudentOverview() {
                 loading={loading}
                 emptyTitle="No lessons booked yet"
                 onRowClick={() => navigate("/scheduling")}
+                mobileRender={(b) => (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-[#D94E34] tabular-nums">
+                        {formatDateTimeIST(b.start_time)}
+                      </span>
+                      <StatusBadge status={b.status} />
+                    </div>
+                    <div className="text-[14px] font-medium text-[#171717]">
+                      {b.instructor_name || "Instructor Assigned"}
+                    </div>
+                    <div className="text-[12px] text-[#57544F] leading-snug">
+                      {b.vehicle_label || "School Vehicle"}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[11.5px] text-[#73706B]">
+                      <span>{humanizeEnum(b.session_type)}</span>
+                      <span className="font-mono shrink-0">{b.booking_number}</span>
+                    </div>
+                  </div>
+                )}
                 columns={[
                   {
                     key: "ref",
@@ -2404,26 +3064,26 @@ function StudentOverview() {
               />
             </div>
 
-            <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-5 space-y-3">
+            <div className="rounded-[8px] border border-[#EAE8E4] bg-white p-4 md:p-5 space-y-3">
               <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Readiness & Enrolment
               </h3>
               {enrollments.map((e) => (
                 <div
                   key={e.id}
-                  className="text-[13px] border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex justify-between items-center gap-2"
+                  className="text-[13px] border border-[#EAE8E4] bg-[#FAF9F7] rounded-[6px] p-3 flex flex-wrap justify-between items-center gap-2"
                 >
-                  <div>
-                    <div className="font-medium text-[#171717]">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
                       {e.course_name_snapshot}
                     </div>
                     <div className="text-[12px] text-[#73706B]">{e.enrollment_number}</div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setSignEnrollmentId(e.id)}
-                      className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                      className={btnSecondary + " !h-[40px] md:!h-7 !px-3 md:!px-2 !text-[12px] md:!text-[11px]"}
                     >
                       <FileSignature className="w-3 h-3" /> Sign Form
                     </button>
@@ -2691,17 +3351,17 @@ function ParentOverview() {
         subtitle="Monitor linked learners' lesson schedules, feedback, credits, and licence milestones"
         actions={
           children.length > 0 && (
-            <select
+            <SelectBox
               value={selectedId || ""}
               onChange={(e) => setSelectedId(Number(e.target.value))}
-              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
+              className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[220px] sm:max-w-[320px] max-w-full rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[15px] md:text-[13.5px] font-medium text-[#171717]"
             >
               {children.map((ch) => (
                 <option key={ch.id} value={ch.id}>
                   {ch.full_name} ({ch.phone})
                 </option>
               ))}
-            </select>
+            </SelectBox>
           )
         }
       />
@@ -2769,6 +3429,26 @@ function ParentOverview() {
                     ? "Progress visibility permission is off."
                     : "Evaluations appear once lessons are completed."
                 }
+                mobileRender={(ev) => (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] text-[#8A8884]">
+                        {formatDateIST(ev.recorded_at)}
+                      </span>
+                      <span className="font-semibold text-[#D94E34] tabular-nums text-[13px]">
+                        {ev.overall_rating} / 5
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] text-[#171717]">
+                      {ev.summary_notes}
+                    </div>
+                    {ev.weak_areas && (
+                      <div className="text-[11.5px] text-[#C23B2B]">
+                        Focus: {ev.weak_areas}
+                      </div>
+                    )}
+                  </div>
+                )}
                 columns={[
                   {
                     key: "date",
@@ -2821,6 +3501,19 @@ function ParentOverview() {
                     : "Permission to view lesson bookings is disabled for this guardian."
                 }
                 onRowClick={canViewBookings ? () => navigate("/scheduling") : undefined}
+                mobileRender={(b) => (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium text-[#171717] tabular-nums">
+                        {formatDateTimeIST(b.start_time)}
+                      </div>
+                      <div className="text-[12px] text-[#6E6C68] truncate">
+                        {b.instructor_name || "Instructor TBD"}
+                      </div>
+                    </div>
+                    <StatusBadge status={b.status} />
+                  </div>
+                )}
                 columns={[
                   {
                     key: "when",
