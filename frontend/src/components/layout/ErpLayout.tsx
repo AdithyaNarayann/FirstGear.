@@ -8,6 +8,7 @@ import {
   Calendar,
   Car,
   Check,
+  ChevronLeft,
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
@@ -15,6 +16,7 @@ import {
   GraduationCap,
   Headphones,
   Home,
+  LayoutGrid,
   LogOut,
   Menu,
   MoreHorizontal,
@@ -148,6 +150,53 @@ export function ErpLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMoreOpen(false);
+    setMobileAccountOpen(false);
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  const mobilePrimaryConfig = useMemo(() => {
+    const role = user?.role;
+    const specs: { to: string; shortLabel: string }[] =
+      role === "instructor"
+        ? [
+            { to: "/", shortLabel: "Home" },
+            { to: "/scheduling", shortLabel: "Schedule" },
+            { to: "/students", shortLabel: "Students" },
+            { to: "/progress", shortLabel: "Progress" },
+          ]
+        : role === "student"
+        ? [
+            { to: "/", shortLabel: "Home" },
+            { to: "/scheduling", shortLabel: "Schedule" },
+            { to: "/progress", shortLabel: "Progress" },
+            { to: "/assessments", shortLabel: "Practice" },
+          ]
+        : role === "parent"
+        ? [
+            { to: "/", shortLabel: "Home" },
+            { to: "/scheduling", shortLabel: "Schedule" },
+            { to: "/progress", shortLabel: "Progress" },
+            { to: "/finance", shortLabel: "Payments" },
+          ]
+        : [
+            { to: "/", shortLabel: "Home" },
+            { to: "/enquiries", shortLabel: "Leads" },
+            { to: "/scheduling", shortLabel: "Schedule" },
+            { to: "/students", shortLabel: "Students" },
+          ];
+
+    return specs
+      .map((s) => {
+        const match = NAV_ITEMS.find((n) => n.to === s.to);
+        return match ? { ...match, shortLabel: s.shortLabel } : null;
+      })
+      .filter((x): x is NavItem & { shortLabel: string } => Boolean(x));
+  }, [user?.role]);
 
   const opsItems = useMemo(
     () =>
@@ -168,6 +217,48 @@ export function ErpLayout() {
         : [],
     [user]
   );
+
+  const mobileMoreModules = useMemo(() => {
+    const primarySet = new Set(mobilePrimaryConfig.map((m) => m.to));
+    const allowed = [...opsItems, ...financeItems].filter(
+      (n) => !primarySet.has(n.to)
+    );
+    return [
+      ...allowed,
+      {
+        to: "/notifications",
+        label: "Alerts",
+        section: "finance" as const,
+        icon: <Bell className="w-4 h-4 stroke-[1.75]" />,
+        roles: ["admin", "receptionist", "instructor", "student", "parent"] as UserRole[],
+      },
+      {
+        to: "/settings",
+        label: "Settings",
+        section: "finance" as const,
+        icon: <Settings className="w-4 h-4 stroke-[1.75]" />,
+        roles: ["admin", "receptionist", "instructor", "student", "parent"] as UserRole[],
+      },
+    ];
+  }, [mobilePrimaryConfig, opsItems, financeItems]);
+
+  const mobilePageTitle = useMemo(() => {
+    if (pathname === "/") return "FirstGear";
+    if (pathname.startsWith("/students/")) return "Learner Profile";
+    if (pathname === "/notifications") return "Notifications";
+    if (pathname === "/settings") return "Settings";
+    const found = NAV_ITEMS.find((n) => n.to === pathname);
+    return found?.label || "FirstGear";
+  }, [pathname]);
+
+  const isMoreRouteActive = useMemo(() => {
+    const primaryPaths = new Set(mobilePrimaryConfig.map((m) => m.to));
+    if (pathname === "/") return false;
+    if (pathname.startsWith("/students/") && primaryPaths.has("/students")) {
+      return false;
+    }
+    return !primaryPaths.has(pathname);
+  }, [mobilePrimaryConfig, pathname]);
 
   const initials = useMemo(() => {
     const source = user?.full_name || user?.email || "FG";
@@ -497,7 +588,7 @@ export function ErpLayout() {
   );
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#FAF9F7] text-[#171717]">
+    <div className="h-[100dvh] md:h-screen overflow-hidden flex bg-[#FAF9F7] text-[#171717]">
       {/* Desktop Left Sidebar */}
       <aside
         className={`hidden lg:flex flex-col shrink-0 border-r border-[#EAE8E4] bg-[#F6F5F2] transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -507,9 +598,9 @@ export function ErpLayout() {
         {renderSidebarNav(collapsed)}
       </aside>
 
-      {/* Mobile Drawer Sidebar */}
+      {/* Tablet Drawer Sidebar (768px - 1023px) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 hidden md:flex lg:hidden">
           <div className="w-[256px] bg-[#F6F5F2] border-r border-[#EAE8E4] h-full shadow-2xl">
             <div className="flex justify-end p-2">
               <button
@@ -531,8 +622,76 @@ export function ErpLayout() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
-        {/* Minimal Top Utility Bar */}
-        <header className="h-16 shrink-0 border-b border-[#EAE8E4] bg-[#FAF9F7] px-6 lg:px-10 flex items-center justify-between z-20">
+        {/* Native Mobile App Top Bar (<768px) */}
+        <header className="md:hidden h-[56px] shrink-0 border-b border-[#EAE8E4] bg-[#FAF9F7]/95 backdrop-blur-md px-4 flex items-center justify-between gap-2.5 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            {pathname.startsWith("/students/") ? (
+              <button
+                type="button"
+                onClick={() => navigate("/students")}
+                className="fg-press inline-flex items-center gap-1 min-h-[40px] -ml-1.5 px-2 rounded-[8px] text-[#171717] active:bg-[#EFECE7] cursor-pointer"
+                aria-label="Back to Students"
+              >
+                <ChevronLeft className="w-5 h-5 text-[#57544F] shrink-0" />
+                <span className="text-[16px] font-semibold tracking-[-0.02em] truncate">
+                  {mobilePageTitle}
+                </span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[18px] font-semibold tracking-[-0.025em] leading-none text-[#171717] truncate">
+                  {mobilePageTitle}
+                  {pathname === "/" && <span className="text-[#D94E34]">.</span>}
+                </span>
+                {user && (
+                  <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[#EFECE7] text-[#57544F] shrink-0 leading-tight">
+                    {humanizeEnum(user.role)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="fg-press h-[40px] w-[40px] rounded-full border border-[#E2DFDA] bg-white active:bg-[#F3F1ED] flex items-center justify-center text-[#57544F] cursor-pointer"
+              aria-label="Search"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void loadNotifications();
+                setNotifOpen(true);
+              }}
+              className="fg-press relative h-[40px] w-[40px] rounded-full border border-[#E2DFDA] bg-white active:bg-[#F3F1ED] flex items-center justify-center text-[#57544F] cursor-pointer"
+              aria-label="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#D94E34] border-2 border-[#FAF9F7] text-white text-[9.5px] font-semibold flex items-center justify-center tabular-nums">
+                  {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileAccountOpen(true)}
+              className="fg-press h-[40px] w-[40px] rounded-full bg-[#18181B] text-white text-[12px] font-semibold flex items-center justify-center cursor-pointer"
+              aria-label="Account menu"
+            >
+              {initials}
+            </button>
+          </div>
+        </header>
+
+        {/* Minimal Desktop/Tablet Top Utility Bar (Unchanged >= 768px) */}
+        <header className="hidden md:flex h-16 shrink-0 border-b border-[#EAE8E4] bg-[#FAF9F7] px-6 lg:px-10 items-center justify-between z-20">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -591,14 +750,60 @@ export function ErpLayout() {
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 overflow-y-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain">
           <div
             key={pathname}
-            className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 py-7 fg-animate-page"
+            className="max-w-[1440px] mx-auto px-4 pt-4 pb-8 md:px-8 md:py-7 lg:px-10 fg-animate-page"
           >
             <Outlet />
           </div>
         </main>
+
+        {/* Native Mobile Bottom Navigation Bar (<768px) */}
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden shrink-0 border-t border-[#EAE8E4] bg-white/95 backdrop-blur-md shadow-[0_-1px_10px_rgba(23,23,23,0.04)] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-30"
+        >
+          <div className="grid grid-cols-5 gap-1 w-full">
+            {mobilePrimaryConfig.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === "/"}
+                className={({ isActive }) => {
+                  const studentDetailActive =
+                    item.to === "/students" && pathname.startsWith("/students/");
+                  const active = isActive || studentDetailActive;
+                  return `fg-press flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-[10px] min-h-[46px] transition-all duration-150 ${
+                    active
+                      ? "text-[#D94E34] font-semibold bg-[#FDF2EE]"
+                      : "text-[#6E6C68] font-medium active:bg-[#F3F1ED]"
+                  }`;
+                }}
+              >
+                <span className="[&_svg]:w-[18px] [&_svg]:h-[18px]">
+                  {item.icon}
+                </span>
+                <span className="text-[10.5px] leading-tight truncate max-w-full">
+                  {item.shortLabel}
+                </span>
+              </NavLink>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen(true)}
+              className={`fg-press flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-[10px] min-h-[46px] transition-all duration-150 cursor-pointer ${
+                mobileMoreOpen || isMoreRouteActive
+                  ? "text-[#D94E34] font-semibold bg-[#FDF2EE]"
+                  : "text-[#6E6C68] font-medium active:bg-[#F3F1ED]"
+              }`}
+            >
+              <LayoutGrid className="w-[18px] h-[18px] stroke-[1.75]" />
+              <span className="text-[10.5px] leading-tight">More</span>
+            </button>
+          </div>
+        </nav>
       </div>
 
       {/* Global Search / Command Palette Modal */}
@@ -662,8 +867,8 @@ export function ErpLayout() {
                       selectIndex(activeSearchIdx);
                     }
                   }}
-                  placeholder="Type a name, phone, registration, or module (↑↓ Enter)..."
-                  className="w-full h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] placeholder:text-[#9C9993] pl-9 pr-3 text-[13.5px] focus:outline-none focus:border-[#D94E34] focus:ring-3 focus:ring-[#D94E34]/12 transition-all duration-150"
+                  placeholder="Search learners, leads, modules..."
+                  className="w-full h-11 md:h-10 rounded-[6px] border border-[#E2DFDA] bg-white text-[#171717] placeholder:text-[#9C9993] pl-9 pr-3 text-[13.5px] focus:outline-none focus:border-[#D94E34] focus:ring-3 focus:ring-[#D94E34]/12 transition-all duration-150"
                 />
               </div>
 
@@ -773,7 +978,7 @@ export function ErpLayout() {
         footer={
           <button
             type="button"
-            className={btnSecondary}
+            className={btnSecondary + " w-full sm:w-auto"}
             onClick={() => {
               setNotifOpen(false);
               navigate("/notifications");
@@ -808,9 +1013,9 @@ export function ErpLayout() {
                   </div>
                   <StatusBadge status={n.status} />
                 </div>
-                <p className="text-[#57544F] mt-1">{n.body}</p>
-                <div className="flex items-center justify-between mt-2.5 text-[12px] text-[#8A8884]">
-                  <span>
+                <p className="text-[#57544F] mt-1 leading-relaxed break-words">{n.body}</p>
+                <div className="flex items-center justify-between gap-2 mt-2.5 text-[12px] text-[#8A8884]">
+                  <span className="truncate">
                     {n.channel.toUpperCase()} • {formatDateTimeIST(n.scheduled_for)}
                   </span>
                   {!n.acknowledged_at ? (
@@ -820,13 +1025,13 @@ export function ErpLayout() {
                         e.stopPropagation();
                         void handleAck(n.id);
                       }}
-                      className="fg-press inline-flex items-center gap-1 text-[#D94E34] hover:text-[#B83B23] font-medium cursor-pointer transition-colors"
+                      className="fg-press shrink-0 inline-flex items-center gap-1 min-h-[40px] px-2.5 -mr-1.5 rounded-[6px] text-[#D94E34] hover:text-[#B83B23] active:bg-[#FDF2EE] font-medium cursor-pointer transition-colors"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Acknowledge
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[#8A8884] group-hover:text-[#171717] transition-colors">
+                    <span className="shrink-0 inline-flex items-center gap-1 text-[#8A8884] group-hover:text-[#171717] transition-colors">
                       Open <ArrowRight className="w-3 h-3" />
                     </span>
                   )}
@@ -836,6 +1041,152 @@ export function ErpLayout() {
           </div>
         )}
       </Drawer>
+
+      {/* Mobile "More" App Launcher Sheet */}
+      <Modal
+        open={mobileMoreOpen}
+        onClose={() => setMobileMoreOpen(false)}
+        title="More Modules"
+        subtitle={
+          user
+            ? `${user.full_name || user.email} · ${formatDateIST(todayLocalISO())}`
+            : undefined
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2.5">
+            {mobileMoreModules.map((mod) => {
+              const active = pathname === mod.to;
+              return (
+                <button
+                  key={mod.to}
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    navigate(mod.to);
+                  }}
+                  className={`fg-press relative rounded-[10px] border p-2.5 flex flex-col items-center justify-center gap-1.5 text-center min-h-[84px] transition-all cursor-pointer ${
+                    active
+                      ? "border-[#D94E34]/50 bg-[#FDF2EE] text-[#171717]"
+                      : "border-[#EAE8E4] bg-[#FAF9F7] active:bg-[#F0EDE8] text-[#44423E]"
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                      active
+                        ? "bg-white text-[#D94E34]"
+                        : "bg-white text-[#57544F] border border-[#EAE8E4]"
+                    }`}
+                  >
+                    {mod.icon}
+                  </span>
+                  <span className="text-[11.5px] font-medium leading-tight line-clamp-2">
+                    {mod.label}
+                  </span>
+                  {mod.to === "/notifications" && unreadNotifCount > 0 && (
+                    <span className="absolute top-2 right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-[#D94E34] text-white text-[10px] font-semibold flex items-center justify-center">
+                      {unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-3 border-t border-[#EAE8E4] grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                navigate("/scheduling");
+              }}
+              className="fg-press inline-flex items-center justify-center gap-2 min-h-[44px] text-[13px] font-medium text-[#2563EB] px-3 rounded-[8px] border border-[#DCE6F7] bg-[#EFF6FF]/60 active:bg-[#EFF6FF] cursor-pointer"
+            >
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span>Timetable</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                logout();
+                navigate("/login");
+              }}
+              className="fg-press inline-flex items-center justify-center gap-1.5 min-h-[44px] text-[13px] font-medium text-[#C23B2B] px-3 rounded-[8px] border border-[#EBD5D2] bg-[#FEF8F7] active:bg-[#FAE6DF] cursor-pointer"
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Mobile Account Sheet */}
+      <Modal
+        open={mobileAccountOpen}
+        onClose={() => setMobileAccountOpen(false)}
+        title={user?.full_name || "Account"}
+        subtitle={user?.email || ""}
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between rounded-[8px] border border-[#EAE8E4] bg-[#FAF9F7] px-3.5 py-3">
+            <span className="text-[13px] text-[#6E6C68]">Active Role</span>
+            <StatusBadge status={user?.role} />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAccountOpen(false);
+              navigate("/notifications");
+            }}
+            className="fg-press w-full flex items-center justify-between rounded-[8px] border border-[#EAE8E4] bg-white px-3.5 py-3 text-[13.5px] font-medium text-[#171717] cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Bell className="w-4 h-4 text-[#57544F]" />
+              <span>Notification Outbox</span>
+            </span>
+            {unreadNotifCount > 0 && (
+              <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FDF2EE] text-[#D94E34]">
+                {unreadNotifCount} unread
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAccountOpen(false);
+              navigate("/settings");
+            }}
+            className="fg-press w-full flex items-center justify-between rounded-[8px] border border-[#EAE8E4] bg-white px-3.5 py-3 text-[13.5px] font-medium text-[#171717] cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Settings className="w-4 h-4 text-[#57544F]" />
+              <span>
+                {user?.role === "admin"
+                  ? "Settings & User Admin"
+                  : "Account Settings"}
+              </span>
+            </span>
+            <ArrowRight className="w-4 h-4 text-[#8A8884]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAccountOpen(false);
+              logout();
+              navigate("/login");
+            }}
+            className="fg-press w-full flex items-center justify-center gap-2 rounded-[8px] border border-[#EBD5D2] bg-[#FEF8F7] px-3.5 py-3 text-[13.5px] font-medium text-[#C23B2B] cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }
