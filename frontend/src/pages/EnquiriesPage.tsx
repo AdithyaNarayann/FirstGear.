@@ -29,6 +29,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 export function EnquiriesPage() {
@@ -355,17 +356,20 @@ export function EnquiriesPage() {
               value:
                 (metrics.by_status["new"] || 0) +
                 (metrics.by_status["contacted"] || 0),
+              icon: <Search className="w-4 h-4" />,
             },
             {
               label: "Trial Pipeline",
               value:
                 (metrics.by_status["trial_scheduled"] || 0) +
                 (metrics.by_status["trial_completed"] || 0),
+              icon: <UserPlus className="w-4 h-4" />,
             },
             {
               label: "Converted Learners",
               value: metrics.converted_count,
-              hint: `${metrics.conversion_rate_percent}% conversion`,
+              icon: <CheckCircle2 className="w-4 h-4" />,
+              hint: `${Number(metrics.conversion_rate_percent).toFixed(1).replace(/\.0$/, "")}% conversion`,
             },
           ]}
         />
@@ -378,43 +382,46 @@ export function EnquiriesPage() {
           setPage(1);
         }}
         tabs={[
-          { id: "all", label: "All Enquiries", count: metrics?.total_enquiries },
-          { id: "new", label: "New", count: metrics?.by_status["new"] || 0 },
+          { id: "all", label: "All Enquiries", mobileLabel: "All", count: metrics?.total_enquiries },
+          { id: "new", label: "New", mobileLabel: "New", count: metrics?.by_status["new"] || 0 },
           {
             id: "trial_scheduled",
             label: "Trial Scheduled",
+            mobileLabel: "Trial Sched",
             count: metrics?.by_status["trial_scheduled"] || 0,
           },
           {
             id: "trial_completed",
             label: "Trial Completed",
+            mobileLabel: "Trial Done",
             count: metrics?.by_status["trial_completed"] || 0,
           },
           {
             id: "converted",
             label: "Converted",
+            mobileLabel: "Converted",
             count: metrics?.by_status["converted"] || 0,
           },
         ]}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 mb-4">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             setPage(1);
             loadData();
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 w-full sm:w-auto"
         >
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-none min-w-0">
             <Search className="w-4 h-4 text-[#8A8884] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, email..."
-              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-72 focus:outline-none focus:border-[#1C1C1B]"
+              placeholder="Search name or phone..."
+              className="h-11 md:h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[14px] md:text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-full sm:w-72 focus:outline-none focus:border-[#1C1C1B]"
             />
           </div>
           <button type="submit" className={btnSecondary}>
@@ -422,19 +429,19 @@ export function EnquiriesPage() {
           </button>
         </form>
 
-        <select
+        <SelectBox
           value={sourceFilter}
           onChange={(e) => {
             setSourceFilter(e.target.value);
             setPage(1);
           }}
-          className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
+          className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[160px] rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[15px] md:text-[13.5px] font-medium text-[#171717]"
         >
           <option value="">All Sources</option>
           <option value="phone">Phone</option>
           <option value="walk_in">Walk-in</option>
           <option value="whatsapp">WhatsApp</option>
-        </select>
+        </SelectBox>
       </div>
 
       <DataTable
@@ -447,6 +454,28 @@ export function EnquiriesPage() {
         total={total}
         onPageChange={setPage}
         onRowClick={openLeadDrawer}
+        mobileRender={(l) => (
+          <div className="space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                  {l.full_name}
+                </div>
+                <div className="text-[12.5px] text-[#6E6C68] tabular-nums">
+                  {l.phone} · {humanizeEnum(l.source)}
+                </div>
+              </div>
+              <StatusBadge status={l.status} />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px] text-[#73706B]">
+              <span>
+                {humanizeEnum(l.vehicle_interest)} ·{" "}
+                {l.has_learner_license ? "Has LL" : "Needs LL"}
+              </span>
+              <span>{l.requested_trial ? "Trial Req." : "Direct"}</span>
+            </div>
+          </div>
+        )}
         columns={[
           {
             key: "name",
@@ -554,7 +583,7 @@ export function EnquiriesPage() {
             </div>
             <div>
               <label className={labelCls}>Source *</label>
-              <select
+              <SelectBox
                 value={form.source}
                 onChange={(e) =>
                   setForm({ ...form, source: e.target.value as EnquirySource })
@@ -564,11 +593,11 @@ export function EnquiriesPage() {
                 <option value="phone">Phone Call</option>
                 <option value="walk_in">Walk-in</option>
                 <option value="whatsapp">WhatsApp</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Vehicle Interest *</label>
-              <select
+              <SelectBox
                 value={form.vehicle_interest}
                 onChange={(e) =>
                   setForm({
@@ -581,11 +610,11 @@ export function EnquiriesPage() {
                 <option value="car">Car (Dual-Control)</option>
                 <option value="two_wheeler">Two-Wheeler (Scooter)</option>
                 <option value="undecided">Undecided</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Interested Course</label>
-              <select
+              <SelectBox
                 value={form.interested_course_id}
                 onChange={(e) =>
                   setForm({ ...form, interested_course_id: e.target.value })
@@ -598,7 +627,7 @@ export function EnquiriesPage() {
                     {c.name} (₹{c.price})
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Preferred Schedule</label>
@@ -716,7 +745,7 @@ export function EnquiriesPage() {
           <div className="space-y-5">
             <ErrorAlert message={drawerErr} />
 
-            <div className="flex items-center justify-between border border-[#EAE8E4] rounded-md p-3 bg-[#FAF9F7]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border border-[#EAE8E4] rounded-md p-3 bg-[#FAF9F7]">
               <div className="text-xs space-y-1">
                 <div>
                   <span className="text-[#8A8884]">Current Stage: </span>
@@ -760,9 +789,9 @@ export function EnquiriesPage() {
                   {trialBookings.map((tb) => (
                     <div
                       key={tb.id}
-                      className="flex items-center justify-between text-xs border border-[#F0EDE8] rounded px-2.5 py-2 bg-[#FAF9F7]"
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs border border-[#F0EDE8] rounded px-2.5 py-2 bg-[#FAF9F7]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-mono font-medium text-[#171717]">
                           {tb.booking_number} · {formatDateTimeIST(tb.start_time)}
                         </div>
@@ -789,7 +818,7 @@ export function EnquiriesPage() {
                 <div className="text-xs font-semibold text-[#171717]">
                   Schedule Trial Lesson (Checks Shifts & Fleet Conflicts)
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className={labelCls}>Date</label>
                     <input
@@ -832,7 +861,7 @@ export function EnquiriesPage() {
                     </select>
                   </div>
                 </div>
-                <button type="submit" disabled={busy} className={btnSecondary}>
+                <button type="submit" disabled={busy} className={btnSecondary + " w-full sm:w-auto"}>
                   Schedule Trial Lesson
                 </button>
               </form>
@@ -844,7 +873,7 @@ export function EnquiriesPage() {
                 <div className="text-xs font-semibold text-[#171717]">
                   Complete Trial & Record Result
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <select
                     value={trialResult}
                     onChange={(e) =>
@@ -869,7 +898,7 @@ export function EnquiriesPage() {
                   type="button"
                   disabled={busy}
                   onClick={handleTrialResult}
-                  className={btnPrimary}
+                  className={btnPrimary + " w-full sm:w-auto"}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Save Trial Result
@@ -889,7 +918,7 @@ export function EnquiriesPage() {
                       This lead requested a trial lesson; trial must be completed before conversion.
                     </p>
                   )}
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input
                     type="text"
                     value={convAddress}
@@ -923,7 +952,7 @@ export function EnquiriesPage() {
                   type="button"
                   disabled={busy}
                   onClick={handleConvert}
-                  className={btnPrimary}
+                  className={btnPrimary + " w-full sm:w-auto"}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Convert Enquiry to Student
@@ -936,28 +965,30 @@ export function EnquiriesPage() {
               <div className="text-xs font-semibold text-[#171717] mb-2">
                 Follow-Up Communication Log
               </div>
-              <form onSubmit={handleAddFollowUp} className="flex gap-2 mb-3">
+              <form onSubmit={handleAddFollowUp} className="flex flex-col sm:flex-row gap-2 mb-3">
                 <select
                   value={fuChannel}
                   onChange={(e) =>
                     setFuChannel(e.target.value as EnquirySource)
                   }
-                  className="h-9 rounded-[6px] border border-[#E2DFDA] bg-white px-2.5 text-xs font-medium text-[#171717]"
+                  className="h-11 sm:h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-2.5 text-xs font-medium text-[#171717]"
                 >
                   <option value="phone">Phone</option>
                   <option value="whatsapp">WhatsApp</option>
                   <option value="walk_in">Walk-in</option>
                 </select>
-                <input
-                  type="text"
-                  value={fuNotes}
-                  onChange={(e) => setFuNotes(e.target.value)}
-                  placeholder="Add follow-up note..."
-                  className={inputCls}
-                />
-                <button type="submit" disabled={busy} className={btnSecondary}>
-                  Log
-                </button>
+                <div className="flex gap-2 flex-1 min-w-0">
+                  <input
+                    type="text"
+                    value={fuNotes}
+                    onChange={(e) => setFuNotes(e.target.value)}
+                    placeholder="Add follow-up note..."
+                    className={inputCls}
+                  />
+                  <button type="submit" disabled={busy} className={btnSecondary}>
+                    Log
+                  </button>
+                </div>
               </form>
               <div className="space-y-2">
                 {followUps.map((f) => (
