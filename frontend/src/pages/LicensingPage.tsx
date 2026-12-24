@@ -25,6 +25,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import { formatDateIST, formatDateTimeIST, formatINR, humanizeEnum, todayLocalISO } from "../utils/format";
 import type {
@@ -440,6 +441,7 @@ export function LicensingPage() {
           {
             label: "LL Issued",
             value: cases.filter((c) => Boolean(c.ll_number)).length,
+            icon: <IdCard className="w-4 h-4" />,
           },
           {
             label: "RTO Scheduled",
@@ -467,10 +469,11 @@ export function LicensingPage() {
         <div className="mt-4">
           <Tabs
             tabs={[
-              { id: "all", label: "All Licence Cases", count: cases.length },
+              { id: "all", label: "All Licence Cases", mobileLabel: "All Cases", count: cases.length },
               {
                 id: "expiring",
                 label: "Expiring Within 30 Days",
+                mobileLabel: "Expiring ≤ 30d",
                 count: expiring.length,
               },
             ]}
@@ -495,6 +498,38 @@ export function LicensingPage() {
           onRowClick={(c) => void openCaseDetail(c)}
           emptyTitle="No licence cases found"
           emptySubtitle="Create a licence tracking case when a learner begins RTO paperwork."
+          mobileRender={(c) => (
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                    {studentName(c.student_id)}
+                  </div>
+                  <div className="text-[12px] text-[#6E6C68]">
+                    <span className="font-mono">LIC-{c.id}</span> · {c.rto_office} ·{" "}
+                    {c.vehicle_class}
+                  </div>
+                </div>
+                <StatusBadge status={c.stage} />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px]">
+                <span className="text-[#57544F] truncate font-mono">
+                  {c.dl_number
+                    ? `DL: ${c.dl_number}`
+                    : c.ll_number
+                    ? `LL: ${c.ll_number}`
+                    : c.ll_application_number
+                    ? `App: ${c.ll_application_number}`
+                    : "Pending LL"}
+                </span>
+                {c.dl_eligibility_date && !c.dl_number && (
+                  <span className="text-[#73706B] shrink-0">
+                    DL Elig: {formatDateIST(c.dl_eligibility_date)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         />
       </div>
 
@@ -530,7 +565,7 @@ export function LicensingPage() {
 
             {/* LL Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   1. Learner's Licence (LL)
                 </h3>
@@ -599,7 +634,7 @@ export function LicensingPage() {
                 <button
                   type="button"
                   onClick={() => navigate("/documents")}
-                  className="text-xs font-medium text-[#B5503A] hover:underline"
+                  className="inline-flex items-center min-h-[40px] px-2 -mx-2 rounded-[6px] text-xs font-medium text-[#B5503A] active:bg-[#FDF2EE] hover:underline cursor-pointer"
                 >
                   Upload / View LL Document →
                 </button>
@@ -608,7 +643,7 @@ export function LicensingPage() {
 
             {/* RTO Tests Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   2. RTO Driving Tests
                 </h3>
@@ -649,7 +684,7 @@ export function LicensingPage() {
                       key={t.id}
                       className="border border-[#EAE8E4] rounded-[4px] p-3 text-xs bg-[#FAF9F7]"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-[#171717]">
                           Attempt #{t.attempt_number} ·{" "}
                           {formatDateTimeIST(t.test_date)}
@@ -677,7 +712,7 @@ export function LicensingPage() {
                               setSelectedCase(null);
                               navigate("/courses");
                             }}
-                            className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                            className={btnSecondary + " !h-[40px] md:!h-7 !px-3 md:!px-2 !text-[12px] md:!text-[11px]"}
                           >
                             Arrange Additional Lessons →
                           </button>
@@ -687,7 +722,7 @@ export function LicensingPage() {
                               setSelectedCase(null);
                               navigate("/scheduling");
                             }}
-                            className={btnSecondary + " !h-7 !px-2 !text-[11px]"}
+                            className={btnSecondary + " !h-[40px] md:!h-7 !px-3 md:!px-2 !text-[12px] md:!text-[11px]"}
                           >
                             Book Practice Slot →
                           </button>
@@ -720,7 +755,7 @@ export function LicensingPage() {
 
             {/* Final DL Section */}
             <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#171717]">
                   3. Final Driving Licence (DL)
                 </h3>
@@ -740,7 +775,7 @@ export function LicensingPage() {
                   )}
               </div>
               {selectedCase.dl_number ? (
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-[#8A8884] block">DL Number</span>
                     <span className="font-mono font-semibold text-[#2F6B45]">
@@ -774,7 +809,7 @@ export function LicensingPage() {
                     </div>
                   ))}
                   {caseOffers.map((of) => (
-                    <div key={of.id} className="flex justify-between items-center text-[#57544F]">
+                    <div key={of.id} className="flex flex-wrap justify-between items-center gap-1 text-[#57544F]">
                       <span>
                         Next Course Offer: <strong>{of.recommended_course_name}</strong>
                         {of.recommended_course_price
@@ -801,7 +836,7 @@ export function LicensingPage() {
           {modalError && <ErrorAlert message={modalError} />}
           <div>
             <label className={labelCls}>Student *</label>
-            <select
+            <SelectBox
               required
               value={createForm.student_id}
               onChange={(e) =>
@@ -819,11 +854,11 @@ export function LicensingPage() {
                   {s.full_name} ({s.phone})
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
           <div>
             <label className={labelCls}>Linked Enrolment (Optional)</label>
-            <select
+            <SelectBox
               value={createForm.enrollment_id}
               onChange={(e) =>
                 setCreateForm((f) => ({ ...f, enrollment_id: e.target.value }))
@@ -836,9 +871,9 @@ export function LicensingPage() {
                   {en.enrollment_number} — {en.course_name_snapshot}
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>RTO Office *</label>
               <input
@@ -865,7 +900,7 @@ export function LicensingPage() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>LL Application Number</label>
               <input
@@ -1001,7 +1036,7 @@ export function LicensingPage() {
               className={inputCls}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Duration (minutes)</label>
               <input
@@ -1156,7 +1191,7 @@ export function LicensingPage() {
               className={inputCls}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>DL Issue Date *</label>
               <input
