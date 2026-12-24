@@ -16,6 +16,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import { formatDateTimeIST, humanizeEnum } from "../utils/format";
 import type {
@@ -461,46 +462,54 @@ export function AssessmentsPage() {
         title="Road Signs & Traffic Theory"
         subtitle="Practice tests randomize questions without exposing answers prior to submission."
         actions={
-          <div className="flex items-center gap-2">
-            {(isStaff || user?.role === "instructor") && students.length > 0 && (
-              <select
-                value={selectedStudentId ?? ""}
-                onChange={(e) => {
-                  setActiveAttempt(null);
-                  setLatestResult(null);
-                  setSelectedStudentId(Number(e.target.value));
-                }}
-                className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
-              >
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.phone})
-                  </option>
-                ))}
-              </select>
-            )}
-            {isAdmin && tab === "bank" && (
-              <button
-                type="button"
-                onClick={openCreateQuestion}
-                className={btnPrimary}
-              >
-                <Plus className="w-4 h-4" /> Add Question
-              </button>
-            )}
-          </div>
+          (isStaff || user?.role === "instructor") &&
+          students.length > 0 && (
+            <SelectBox
+              value={selectedStudentId ?? ""}
+              onChange={(e) => {
+                setActiveAttempt(null);
+                setLatestResult(null);
+                setSelectedStudentId(Number(e.target.value));
+              }}
+              className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[220px] sm:max-w-[320px] max-w-full px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.full_name} ({s.phone})
+                </option>
+              ))}
+            </SelectBox>
+          )
         }
       />
 
       {(isAdmin || canViewCohort) && (
         <Tabs
           tabs={[
-            { id: "practice", label: "Practice Tests & Readiness" },
+            {
+              id: "practice",
+              label: "Practice Tests & Readiness",
+              mobileLabel: "Practice",
+            },
             ...(canViewCohort
-              ? [{ id: "cohort", label: "Real-Test Readiness Cohort", count: cohortRows.length || undefined }]
+              ? [
+                  {
+                    id: "cohort",
+                    label: "Real-Test Readiness Cohort",
+                    mobileLabel: "Cohort",
+                    count: cohortRows.length || undefined,
+                  },
+                ]
               : []),
             ...(isAdmin
-              ? [{ id: "bank", label: "Question Bank (Admin)", count: questions.length || undefined }]
+              ? [
+                  {
+                    id: "bank",
+                    label: "Question Bank (Admin)",
+                    mobileLabel: "Question Bank",
+                    count: questions.length || undefined,
+                  },
+                ]
               : []),
           ]}
           activeTab={tab}
@@ -534,11 +543,13 @@ export function AssessmentsPage() {
                 {
                   label: "LL Test Readiness",
                   value: readiness.is_ready_for_learners_test ? "Ready" : "Not Yet",
+                  icon: <CheckCircle2 className="w-4 h-4" />,
                   hint: `${readiness.theory_passed_count} passed test(s)`,
                 },
                 {
                   label: "Driving Test Readiness",
                   value: readiness.is_ready_for_driving_test ? "Ready" : "In Training",
+                  icon: <Award className="w-4 h-4" />,
                   hint:
                     readiness.practical_average_rating !== null
                       ? `Practical avg ${readiness.practical_average_rating.toFixed(1)}/5`
@@ -549,24 +560,24 @@ export function AssessmentsPage() {
           )}
 
           {readiness && readiness.readiness_notes.length > 0 && (
-            <div className="mt-4 border border-[#EAE8E4] rounded-[6px] p-3 bg-[#FAF9F7] text-xs text-[#57544F]">
+            <div className="mt-4 border border-[#EAE8E4] rounded-[6px] p-3 bg-[#FAF9F7] text-xs text-[#57544F] leading-relaxed">
               <span className="font-semibold text-[#171717]">Readiness Notes: </span>
               {readiness.readiness_notes.join(" · ")}
             </div>
           )}
 
           {canStartQuiz && !activeAttempt && (
-            <div className="mt-5 border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
-              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+            <div className="mt-5 border border-[#EAE8E4] rounded-[6px] p-4 md:p-5 bg-white">
+              <h2 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Start New Practice Assessment
               </h2>
               <p className="text-[13px] text-[#73706B] mt-1 mb-4">
                 Configurable school practice quiz (70% pass mark; distinct from official Sarathi/RTO exam sets). Answers remain hidden until submission.
               </p>
-              <div className="flex flex-wrap items-end gap-3">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3">
+                <div className="w-full sm:w-auto sm:min-w-[220px]">
                   <label className={labelCls}>Category</label>
-                  <select
+                  <SelectBox
                     value={selectedCategoryId}
                     onChange={(e) => setSelectedCategoryId(e.target.value)}
                     className={inputCls}
@@ -585,11 +596,11 @@ export function AssessmentsPage() {
                         </option>
                       );
                     })}
-                  </select>
+                  </SelectBox>
                 </div>
-                <div>
+                <div className="w-full sm:w-auto sm:min-w-[160px]">
                   <label className={labelCls}>Questions</label>
-                  <select
+                  <SelectBox
                     disabled={availableCountOptions.length === 0}
                     value={questionCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
@@ -604,7 +615,7 @@ export function AssessmentsPage() {
                         </option>
                       ))
                     )}
-                  </select>
+                  </SelectBox>
                 </div>
                 <button
                   type="button"
@@ -614,7 +625,7 @@ export function AssessmentsPage() {
                     availableCountOptions.length === 0
                   }
                   onClick={handleStartTest}
-                  className={btnPrimary}
+                  className={btnPrimary + " w-full sm:w-auto"}
                 >
                   {startingTest ? "Generating Quiz..." : "Start Practice Test"}
                 </button>
@@ -636,11 +647,11 @@ export function AssessmentsPage() {
           {activeAttempt && (
             <form
               onSubmit={handleSubmitAttempt}
-              className="mt-5 border border-[#E2DFDA] rounded-[6px] p-5 bg-white space-y-5"
+              className="mt-5 border border-[#E2DFDA] rounded-[6px] p-4 md:p-5 bg-white space-y-5"
             >
-              <div className="flex items-center justify-between border-b border-[#EAE8E4] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE8E4] pb-3">
                 <div>
-                  <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+                  <h2 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                     Active Attempt #{activeAttempt.attempt_id}
                   </h2>
                   <p className="text-[12.5px] text-[#73706B] mt-0.5">
@@ -661,10 +672,10 @@ export function AssessmentsPage() {
                 {activeAttempt.questions.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="border border-[#EAE8E4] rounded-[6px] p-4 bg-[#FAF9F7]"
+                    className="border border-[#EAE8E4] rounded-[6px] p-3.5 md:p-4 bg-[#FAF9F7]"
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-sm font-medium text-[#171717]">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-sm font-medium text-[#171717] leading-snug">
                         {idx + 1}. {q.prompt}
                       </span>
                       <span
@@ -683,7 +694,7 @@ export function AssessmentsPage() {
                       {q.options.map((opt) => (
                         <label
                           key={opt.key}
-                          className={`fg-press flex items-center gap-2.5 p-2.5 rounded-[6px] border cursor-pointer text-sm transition-all duration-150 ${
+                          className={`fg-press flex items-center gap-2.5 p-3 md:p-2.5 rounded-[6px] border cursor-pointer text-sm transition-all duration-150 min-h-[44px] ${
                             selectedAnswers[q.id] === opt.key
                               ? "border-[#D94E34] bg-[#FDF2EE]/55 text-[#171717] font-medium shadow-2xs"
                               : "border-[#EAE8E4] bg-white text-[#57544F] hover:bg-[#FAF9F7] hover:border-[#C5C0B8]"
@@ -716,7 +727,7 @@ export function AssessmentsPage() {
                 <button
                   type="submit"
                   disabled={submittingAttempt}
-                  className={btnPrimary}
+                  className={btnPrimary + " w-full sm:w-auto"}
                 >
                   {submittingAttempt ? "Grading..." : "Submit Answers & Grade"}
                 </button>
@@ -796,34 +807,101 @@ export function AssessmentsPage() {
               loading={loading}
               emptyTitle="No test attempts yet"
               emptySubtitle="Start a practice test above to assess traffic rule readiness."
+              mobileRender={(r) => (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] flex items-center gap-2">
+                      <span className="font-mono text-[13px]">#{r.attempt_id}</span>
+                      {r.status === "submitted" && (
+                        <span className="tabular-nums text-[13.5px] font-semibold">
+                          {r.score_count}/{r.total_questions} ({r.score_percentage}%)
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11.5px] text-[#8A8884]">
+                      {formatDateTimeIST(r.submitted_at || r.started_at)}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    {r.status !== "submitted" ? (
+                      <StatusBadge status="in_progress" />
+                    ) : r.passed ? (
+                      <StatusBadge status="passed" />
+                    ) : (
+                      <StatusBadge status="failed" />
+                    )}
+                    {r.status === "submitted" && (
+                      <button
+                        type="button"
+                        onClick={() => setLatestResult(r)}
+                        className="fg-press text-[12px] font-medium text-[#D94E34] cursor-pointer"
+                      >
+                        Inspect →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             />
           </div>
         </>
       )}
 
       {tab === "cohort" && canViewCohort && (
-        <div className="space-y-4">
+        <div className="space-y-4 fg-animate-fade">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-[#6E6C68]">
               Identifies learners ready for their real RTO theory (LL) and driving tests across theory pass scores and practical instructor ratings.
             </div>
-            <select
+            <SelectBox
               value={cohortReadyOnly}
               onChange={(e) =>
                 setCohortReadyOnly(e.target.value as "all" | "ready" | "prep")
               }
-              className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+              className="h-11 md:h-9 w-full sm:w-auto sm:min-w-[210px] px-3 text-[14px] md:text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
             >
               <option value="all">All Active Learners</option>
               <option value="ready">Ready for Real RTO Driving Test</option>
               <option value="prep">Still In Preparation</option>
-            </select>
+            </SelectBox>
           </div>
           <DataTable
             rows={cohortRows}
             keyField={(r) => r.student_id}
             loading={cohortLoading}
             emptyTitle="No learners matching filter"
+            mobileRender={(r) => (
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
+                      {r.student_name || `Student #${r.student_id}`}
+                    </div>
+                    <div className="text-[12px] text-[#73706B]">
+                      Theory: {r.theory_passed_count}/{r.theory_attempts_count} · Best{" "}
+                      {r.best_theory_score_percent ? `${r.best_theory_score_percent}%` : "—"}
+                    </div>
+                  </div>
+                  <StatusBadge
+                    status={r.is_ready_for_driving_test ? "passed" : "pending"}
+                    label={r.is_ready_for_driving_test ? "DL Ready" : "Training"}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px] text-[#6E6C68]">
+                  <span>
+                    Practical:{" "}
+                    {r.practical_average_rating !== null
+                      ? `${r.practical_average_rating.toFixed(1)}/5`
+                      : "Pending"}
+                  </span>
+                  <StatusBadge
+                    status={r.is_ready_for_learners_test ? "passed" : "pending"}
+                    label={r.is_ready_for_learners_test ? "LL Ready" : "LL Prep"}
+                    className="!text-[11.5px]"
+                  />
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "learner",
@@ -887,12 +965,48 @@ export function AssessmentsPage() {
       )}
 
       {tab === "bank" && isAdmin && (
-        <DataTable
-          columns={questionCols}
-          rows={questions}
-          keyField={(q) => q.id}
-          emptyTitle="No questions found"
-        />
+        <div className="space-y-3 fg-animate-fade">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openCreateQuestion}
+              className={btnPrimary + " w-full sm:w-auto"}
+            >
+              <Plus className="w-4 h-4" /> Add Question
+            </button>
+          </div>
+          <DataTable
+            columns={questionCols}
+            rows={questions}
+            keyField={(q) => q.id}
+            emptyTitle="No questions found"
+            emptySubtitle="Add theory or road-sign questions to the active bank."
+            mobileRender={(q) => (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-[13.5px] font-medium text-[#171717] min-w-0">
+                    <span className="font-mono text-xs text-[#8A8884] mr-1.5">#{q.id}</span>
+                    {q.prompt}
+                  </div>
+                  <StatusBadge status={q.is_active ? "active" : "inactive"} />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px]">
+                  <span className="text-[#57544F]">
+                    Ans: <strong className="text-[#2F6B45]">{q.correct_option}</strong> ·{" "}
+                    {humanizeEnum(q.difficulty)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditQuestion(q)}
+                    className={btnSecondary + " !h-[40px] md:!h-8 !px-3 !text-[12px]"}
+                  >
+                    <Edit3 className="w-3 h-3" /> Edit
+                  </button>
+                </div>
+              </div>
+            )}
+          />
+        </div>
       )}
 
       <Modal
@@ -909,7 +1023,7 @@ export function AssessmentsPage() {
       >
         <form onSubmit={handleSaveQuestion} className="space-y-3">
           {qError && <ErrorAlert message={qError} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Category</label>
               <select
@@ -952,7 +1066,7 @@ export function AssessmentsPage() {
               className={inputCls}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Option A *</label>
               <input
