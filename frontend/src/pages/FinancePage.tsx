@@ -33,6 +33,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import {
   formatDateIST,
@@ -642,8 +643,8 @@ export function FinancePage() {
             : "Manages course billing, separate government RTO fee tracking, configurable GST, idempotent partial payments, refunds, and payroll."
         }
         actions={
-          <div className="flex items-center gap-2">
-            {!isInstructor && tab === "invoices" && (
+          !isInstructor && (
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -658,45 +659,45 @@ export function FinancePage() {
                       )
                     );
                 }}
-                className={btnSecondary}
+                className={btnSecondary + " w-full sm:w-auto"}
               >
                 <Download className="w-4 h-4" /> Export CSV
               </button>
-            )}
-            {isStaff && tab === "invoices" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError(null);
-                  setCreateOpen(true);
-                }}
-                className={btnPrimary}
-              >
-                <Plus className="w-4 h-4" /> New Invoice
-              </button>
-            )}
-            {isAdmin && tab === "payroll" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError(null);
-                  setGenPayrollOpen(true);
-                }}
-                className={btnPrimary}
-              >
-                <Plus className="w-4 h-4" /> Generate Payroll
-              </button>
-            )}
-          </div>
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError(null);
+                    setCreateOpen(true);
+                  }}
+                  className={btnPrimary + " w-full sm:w-auto"}
+                >
+                  <Plus className="w-4 h-4" /> New Invoice
+                </button>
+              )}
+            </div>
+          )
         }
       />
 
       {availableTabs.length > 1 && (
-        <Tabs tabs={availableTabs} activeTab={tab} onChange={setTab} />
+        <Tabs
+          tabs={availableTabs.map((t) => ({
+            ...t,
+            mobileLabel:
+              t.id === "invoices"
+                ? "Invoices"
+                : t.id === "reconciliation"
+                ? "GST & Recon"
+                : "Payroll",
+          }))}
+          activeTab={tab}
+          onChange={setTab}
+        />
       )}
 
       {tab === "invoices" && !isInstructor && (
-        <>
+        <div className="fg-animate-fade">
           <KpiStrip
             items={[
               {
@@ -707,6 +708,7 @@ export function FinancePage() {
               {
                 label: "Billed (Page)",
                 value: formatINR(totalBilledVisible),
+                icon: <Receipt className="w-4 h-4" />,
               },
               {
                 label: "Collected (Page)",
@@ -716,25 +718,26 @@ export function FinancePage() {
               {
                 label: "Outstanding Balance (Page)",
                 value: formatINR(totalOutstandingVisible),
+                icon: <CheckCircle2 className="w-4 h-4" />,
               },
             ]}
           />
 
           <div className="my-4 flex items-center gap-2">
-            <select
+            <SelectBox
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+              className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[200px] px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
             >
               <option value="">All Invoice Statuses</option>
               <option value="issued">Issued</option>
               <option value="partially_paid">Partially Paid</option>
               <option value="paid">Paid</option>
               <option value="refunded">Refunded</option>
-            </select>
+            </SelectBox>
           </div>
 
           {error && (
@@ -755,41 +758,75 @@ export function FinancePage() {
             onRowClick={(i) => setSelectedInvoice(i)}
             emptyTitle="No invoices recorded"
             emptySubtitle="Create an invoice from a student enrolment to track partial or full payments."
+            mobileRender={(i) => (
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                      {i.student_name || `Student #${i.student_id}`}
+                    </div>
+                    <div className="text-[12px] text-[#73706B] font-mono">
+                      {i.invoice_number} · {formatDateIST(i.issued_at)}
+                    </div>
+                  </div>
+                  <StatusBadge status={i.status} />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12.5px] tabular-nums">
+                  <span className="text-[#6E6C68]">
+                    Total: <strong className="text-[#171717]">{formatINR(i.total_amount)}</strong>
+                  </span>
+                  <span
+                    className={
+                      Number(i.outstanding_balance) > 0
+                        ? "font-semibold text-[#B45309]"
+                        : "font-medium text-[#157347]"
+                    }
+                  >
+                    Due: {formatINR(i.outstanding_balance)}
+                  </span>
+                </div>
+              </div>
+            )}
           />
-        </>
+        </div>
       )}
 
       {tab === "reconciliation" && isAdmin && reconciliation && (
-        <div className="space-y-6">
+        <div className="space-y-5 md:space-y-6 fg-animate-fade">
           <KpiStrip
             items={[
               {
                 label: "Total Invoiced",
                 value: formatINR(reconciliation.total_invoiced),
+                icon: <FileSpreadsheet className="w-4 h-4" />,
               },
               {
                 label: "GST Billed (Taxable Services)",
                 value: formatINR(reconciliation.total_tax_billed),
+                icon: <Receipt className="w-4 h-4" />,
               },
               {
                 label: "Non-Taxable Govt RTO Fees",
                 value: formatINR(reconciliation.total_govt_fees_billed),
+                icon: <FileSpreadsheet className="w-4 h-4" />,
               },
               {
                 label: "Net Collected",
                 value: formatINR(reconciliation.net_collected),
+                icon: <Banknote className="w-4 h-4" />,
               },
               {
                 label: "Outstanding Receivables",
                 value: formatINR(reconciliation.outstanding_receivables),
+                icon: <CheckCircle2 className="w-4 h-4" />,
               },
             ]}
           />
 
-          <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm">
+          <div className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2 text-sm flex-1 min-w-[200px]">
               <CheckCircle2
-                className={`w-4 h-4 ${
+                className={`w-4 h-4 shrink-0 mt-0.5 sm:mt-0 ${
                   reconciliation.ledger_balances_match
                     ? "text-[#157347]"
                     : "text-[#C23B2B]"
@@ -805,20 +842,20 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => void loadReconciliation()}
-              className={btnSecondary}
+              className={btnSecondary + " shrink-0 !px-3.5"}
             >
               <RefreshCcw className="w-3.5 h-3.5" /> Refresh
             </button>
           </div>
 
-          <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
-            <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5">
+          <div className="border border-[#EAE8E4] rounded-[6px] p-4 md:p-5 bg-white">
+            <h3 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-3.5">
               Collections by Payment Method
             </h3>
             {reconciliation.by_payment_method.length === 0 ? (
               <div className="text-sm text-[#8A8884]">No payments recorded yet.</div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
                 {reconciliation.by_payment_method.map((m) => (
                   <div
                     key={m.payment_method}
@@ -842,14 +879,92 @@ export function FinancePage() {
       )}
 
       {tab === "payroll" && (isAdmin || isInstructor) && (
-        <DataTable
-          columns={payrollCols}
-          rows={payrolls}
-          keyField={(p) => p.id}
-          loading={payrollLoading}
-          emptyTitle="No payroll statements generated"
-          emptySubtitle="Administrators can generate instructor payroll runs for a completed lesson date range."
-        />
+        <div className="space-y-3 fg-animate-fade">
+          {isAdmin && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalError(null);
+                  setGenPayrollOpen(true);
+                }}
+                className={btnPrimary + " w-full sm:w-auto"}
+              >
+                <Plus className="w-4 h-4" /> Generate Payroll
+              </button>
+            </div>
+          )}
+          <DataTable
+            columns={payrollCols}
+            rows={payrolls}
+            keyField={(p) => p.id}
+            loading={payrollLoading}
+            emptyTitle="No payroll statements generated"
+            emptySubtitle="Administrators can generate instructor payroll runs for a completed lesson date range."
+            mobileRender={(p) => (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
+                      {instructors.find((i) => i.id === p.instructor_id)?.full_name ||
+                        `Instructor #${p.instructor_id}`}
+                    </div>
+                    <div className="text-[12px] text-[#73706B] font-mono">
+                      {p.payroll_number} · {formatDateIST(p.period_start)} –{" "}
+                      {formatDateIST(p.period_end)}
+                    </div>
+                  </div>
+                  <StatusBadge status={p.status} />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[12.5px] pt-1.5 border-t border-[#F0EDE8]">
+                  <span className="text-[#6E6C68] tabular-nums">
+                    {p.completed_lessons_count} lessons · {p.total_teaching_hours} hrs
+                  </span>
+                  <span className="font-semibold text-[#171717] tabular-nums">
+                    {formatINR(p.net_amount)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPayroll(p)}
+                    className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                  >
+                    Statement
+                  </button>
+                  {isAdmin && p.status === "draft" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalError(null);
+                          setAdjustTarget(p);
+                          setAdjustForm({
+                            adjustments_amount: p.adjustments_amount,
+                            adjustment_notes: p.adjustment_notes || "",
+                          });
+                        }}
+                        className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                      >
+                        Adjust
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalError(null);
+                          setPayPayrollTarget(p);
+                        }}
+                        className={btnPrimary + " !h-8 !px-2.5 !text-[12px]"}
+                      >
+                        Mark Paid
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          />
+        </div>
       )}
 
       {/* Invoice Detail Drawer */}
@@ -1096,7 +1211,7 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => setCreateMode("enrollment")}
-              className={`fg-btn px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
+              className={`fg-btn min-h-[40px] md:min-h-0 px-3.5 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "enrollment"
                   ? "bg-[#18181B] text-white"
                   : "text-[#6E6C68] hover:text-[#171717] hover:bg-[#FAF9F7]"
@@ -1107,7 +1222,7 @@ export function FinancePage() {
             <button
               type="button"
               onClick={() => setCreateMode("manual")}
-              className={`fg-btn px-3 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
+              className={`fg-btn min-h-[40px] md:min-h-0 px-3.5 py-1.5 text-[13px] font-medium rounded-[5px] cursor-pointer ${
                 createMode === "manual"
                   ? "bg-[#18181B] text-white"
                   : "text-[#6E6C68] hover:text-[#171717] hover:bg-[#FAF9F7]"
@@ -1121,7 +1236,7 @@ export function FinancePage() {
             <>
               <div>
                 <label className={labelCls}>Student Enrolment *</label>
-                <select
+                <SelectBox
                   required
                   value={enrInvForm.enrollment_id}
                   onChange={(e) =>
@@ -1137,9 +1252,9 @@ export function FinancePage() {
                       {en.course_name_snapshot} · {formatINR(en.total_price)})
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>GST Rate (%)</label>
                   <input
@@ -1217,7 +1332,7 @@ export function FinancePage() {
             <>
               <div>
                 <label className={labelCls}>Student *</label>
-                <select
+                <SelectBox
                   required
                   value={manualInvForm.student_id}
                   onChange={(e) =>
@@ -1230,9 +1345,9 @@ export function FinancePage() {
                       {s.full_name} ({s.phone})
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Revenue Category</label>
                   <select
@@ -1306,7 +1421,7 @@ export function FinancePage() {
       >
         <form onSubmit={handleRecordPayment} className="space-y-3">
           {modalError && <ErrorAlert message={modalError} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Payment Amount (₹) *</label>
               <input
@@ -1338,7 +1453,7 @@ export function FinancePage() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>UPI / Bank Reference</label>
               <input
@@ -1384,7 +1499,7 @@ export function FinancePage() {
       >
         <form onSubmit={handleRefund} className="space-y-3">
           {modalError && <ErrorAlert message={modalError} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Refund Amount (₹) *</label>
               <input
@@ -1534,7 +1649,7 @@ export function FinancePage() {
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Period Start *</label>
               <input
@@ -1563,7 +1678,7 @@ export function FinancePage() {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Adjustments (₹)</label>
               <input
