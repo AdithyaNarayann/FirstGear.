@@ -224,6 +224,42 @@ export function InstructorsPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
+        mobileRender={(i) => (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                  {i.full_name}
+                </div>
+                <div className="text-[12px] text-[#6E6C68]">
+                  {i.employee_code} · {i.phone || "—"} · {i.experience_years} yrs
+                </div>
+              </div>
+              <StatusBadge status={i.employment_status} />
+            </div>
+            <div className="space-y-2 pt-2 border-t border-[#F0EDE8] text-[12px] text-[#57544F]">
+              <div>{i.vehicle_categories.map(humanizeEnum).join(", ")}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#171717] tabular-nums">
+                  {i.compensation_rate
+                    ? `${formatINR(i.compensation_rate)} / ${
+                        i.compensation_model === "per_lesson" ? "lesson" : "hr"
+                      }`
+                    : "Rate restricted"}
+                </span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openEdit(i)}
+                    className={btnSecondary + " !px-3.5 !text-[12.5px] shrink-0"}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         columns={[
           {
             key: "name",
