@@ -35,6 +35,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 export function CoursesPage() {
@@ -436,9 +437,9 @@ export function CoursesPage() {
         activeTab={tab}
         onChange={setTab}
         tabs={[
-          { id: "enrollments", label: "Enrolments & Credits", count: total },
-          { id: "catalogue", label: "Course Catalogue", count: courses.length },
-          { id: "offers", label: "Next Course Offers", count: offers.length },
+          { id: "enrollments", label: "Enrolments & Credits", mobileLabel: "Enrolments", count: total },
+          { id: "catalogue", label: "Course Catalogue", mobileLabel: "Catalogue", count: courses.length },
+          { id: "offers", label: "Next Course Offers", mobileLabel: "Offers", count: offers.length },
         ]}
       />
 
@@ -454,6 +455,29 @@ export function CoursesPage() {
           total={total}
           onPageChange={setPage}
           onRowClick={openEnrolmentDrawer}
+          mobileRender={(e) => (
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                    {e.student_name || `Student #${e.student_id}`}
+                  </div>
+                  <div className="text-[12px] text-[#6E6C68] font-mono">
+                    {e.enrollment_number}
+                  </div>
+                </div>
+                <StatusBadge status={e.status} />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12.5px]">
+                <span className="text-[#57544F] truncate">
+                  {e.course_name_snapshot} · ×{e.quantity}
+                </span>
+                <span className="font-semibold text-[#171717] tabular-nums shrink-0">
+                  {formatINR(e.total_price)}
+                </span>
+              </div>
+            </div>
+          )}
           columns={[
             {
               key: "num",
@@ -514,18 +538,18 @@ export function CoursesPage() {
               className="group rounded-lg border border-[#EAE8E4] p-5 bg-white hover:border-[#C5C0B8] hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div className="min-w-0">
                     <div className="text-[11.5px] font-mono tracking-[0.04em] uppercase text-[#8A8884]">
                       {course.code}
                     </div>
-                    <h3 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171717] mt-1 flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-[#D94E34] group-hover:scale-110 transition-transform duration-200" />
-                      {course.name}
+                    <h3 className="text-[16.5px] md:text-[17px] font-semibold tracking-[-0.015em] text-[#171717] mt-1 flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#D94E34] shrink-0 group-hover:scale-110 transition-transform duration-200" />
+                      <span>{course.name}</span>
                     </h3>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[22px] font-semibold tracking-[-0.025em] leading-tight text-[#171717] tabular-nums">
+                  <div className="sm:text-right shrink-0">
+                    <div className="text-[20px] md:text-[22px] font-semibold tracking-[-0.025em] leading-tight text-[#171717] tabular-nums">
                       {formatINR(course.price)}
                     </div>
                     <div className="text-[12px] text-[#8A8884] mt-0.5">
@@ -561,7 +585,7 @@ export function CoursesPage() {
                   ))}
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F0EDE8] flex justify-between items-center gap-2">
+              <div className="mt-4 pt-3 border-t border-[#F0EDE8] flex flex-wrap justify-between items-center gap-2">
                 <StatusBadge
                   status={course.is_active ? "active" : "inactive"}
                 />
@@ -570,7 +594,7 @@ export function CoursesPage() {
                     <button
                       type="button"
                       onClick={() => openEditCourse(course)}
-                      className={btnSecondary}
+                      className={btnSecondary + " !px-3 !text-[13px]"}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       Edit
@@ -583,7 +607,7 @@ export function CoursesPage() {
                         setNewCourseId(course.id);
                         setEnrolOpen(true);
                       }}
-                      className={btnSecondary}
+                      className={btnSecondary + " !px-3 !text-[13px]"}
                     >
                       Enrol Learner
                     </button>
@@ -608,6 +632,80 @@ export function CoursesPage() {
             keyField={(o) => o.id}
             emptyTitle="No next-course offers yet"
             emptySubtitle="Offers appear automatically when a learner passes their final RTO driving test."
+            mobileRender={(o) => (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
+                      {o.student_name || `Student #${o.student_id}`}
+                    </div>
+                    <div className="text-[12.5px] text-[#57544F] truncate">
+                      {o.recommended_course_name || `Course #${o.recommended_course_id}`}
+                      {o.recommended_course_price
+                        ? ` · ${formatINR(o.recommended_course_price)}`
+                        : ""}
+                    </div>
+                  </div>
+                  <StatusBadge status={o.status} />
+                </div>
+                {o.staff_follow_up_notes && (
+                  <div className="text-[12px] text-[#6E6C68]">
+                    {o.staff_follow_up_notes}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-[#F0EDE8]">
+                  {o.status === "offered" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOfferErr(null);
+                          setOfferNotes("");
+                          setOfferConsentEnrol(false);
+                          setOfferModal({ mode: "accept", offer: o });
+                        }}
+                        className={btnPrimary + " !h-8 !px-3 !text-[12px]"}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeclineOffer(o)}
+                        className={btnSecondary + " !h-8 !px-3 !text-[12px]"}
+                      >
+                        Decline
+                      </button>
+                    </>
+                  )}
+                  {isStaff && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOfferErr(null);
+                        setOfferNotes(o.staff_follow_up_notes || "");
+                        setOfferModal({ mode: "follow_up", offer: o });
+                      }}
+                      className={btnSecondary + " !h-8 !px-3 !text-[12px]"}
+                    >
+                      Follow Up
+                    </button>
+                  )}
+                  {isStaff && o.status === "accepted" && !o.converted_enrollment_id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewStudentId(o.student_id);
+                        setNewCourseId(o.recommended_course_id);
+                        setEnrolOpen(true);
+                      }}
+                      className={btnPrimary + " !h-8 !px-3 !text-[12px]"}
+                    >
+                      Create Enrolment
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "student",
@@ -725,7 +823,7 @@ export function CoursesPage() {
         <form onSubmit={handleCreateEnrolment} className="space-y-3.5">
           <div>
             <label className={labelCls}>Student *</label>
-            <select
+            <SelectBox
               required
               value={newStudentId}
               onChange={(e) => setNewStudentId(Number(e.target.value))}
@@ -737,11 +835,11 @@ export function CoursesPage() {
                   {s.full_name} ({s.phone})
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
           <div>
             <label className={labelCls}>Course *</label>
-            <select
+            <SelectBox
               required
               value={newCourseId}
               onChange={(e) => setNewCourseId(Number(e.target.value))}
@@ -755,7 +853,7 @@ export function CoursesPage() {
                     {c.name} — {formatINR(c.price)}
                   </option>
                 ))}
-            </select>
+            </SelectBox>
           </div>
           <div>
             <label className={labelCls}>Quantity</label>
@@ -862,7 +960,7 @@ export function CoursesPage() {
                     Activate (Verify ≥50% Paid)
                   </button>
                 </div>
-                <div className="border-t border-[#F0EDE8] pt-2.5 flex gap-2">
+                <div className="border-t border-[#F0EDE8] pt-2.5 flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={overrideReason}
@@ -874,7 +972,7 @@ export function CoursesPage() {
                     type="button"
                     disabled={!overrideReason.trim()}
                     onClick={() => handleActivate(true)}
-                    className={btnSecondary}
+                    className={btnSecondary + " shrink-0"}
                   >
                     Admin Override
                   </button>
@@ -890,6 +988,21 @@ export function CoursesPage() {
               <DataTable
                 rows={credits}
                 keyField={(c) => c.component_id}
+                mobileRender={(c) => (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#171717]">{c.label}</span>
+                      <span className="text-[12.5px] font-semibold text-[#157347] tabular-nums">
+                        {c.available_to_book} bookable
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11.5px] text-[#73706B] tabular-nums">
+                      <span>Granted: {c.total_granted}</span>
+                      <span>Used: {c.total_used}</span>
+                      <span>Reserved: {c.reserved_for_upcoming}</span>
+                    </div>
+                  </div>
+                )}
                 columns={[
                   {
                     key: "label",
@@ -943,16 +1056,16 @@ export function CoursesPage() {
                   Purchase Extra Lessons ({formatINR(schoolConfig?.extra_lesson_price ?? "450")}/lesson + GST)
                   {selectedEnr.status === "completed" ? " — Post-Completion Add-on" : ""}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
                     min={1}
                     max={50}
                     value={extraQty}
                     onChange={(e) => setExtraQty(Number(e.target.value))}
-                    className="h-9 w-24 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs text-[#171717]"
+                    className="h-11 md:h-9 w-24 rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-xs text-[#171717]"
                   />
-                  <button type="submit" className={btnPrimary}>
+                  <button type="submit" className={btnPrimary + " flex-1 sm:flex-none"}>
                     Create Purchase & Invoice
                   </button>
                 </div>
@@ -984,7 +1097,7 @@ export function CoursesPage() {
                 <div className="text-xs font-semibold text-[#171717]">
                   Manual Credit Adjustment (Audited)
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select
                     value={adjCompId}
                     onChange={(e) => setAdjCompId(Number(e.target.value))}
