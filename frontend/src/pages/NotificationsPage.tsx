@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, CheckCheck, Play, RefreshCw, RotateCcw } from "lucide-react";
+import { Bell, CheckCheck, Clock, Play, RefreshCw, RotateCcw } from "lucide-react";
 import { notificationsApi } from "../api/services";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -8,7 +8,12 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { KpiStrip } from "../components/ui/KpiStrip";
 import { DataTable, type Column } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { btnPrimary, btnSecondary, ErrorAlert } from "../components/ui/FormControls";
+import {
+  btnPrimary,
+  btnSecondary,
+  ErrorAlert,
+  SelectBox,
+} from "../components/ui/FormControls";
 import { formatDateTimeIST, humanizeEnum } from "../utils/format";
 import type { NotificationItem } from "../types/api";
 
@@ -201,27 +206,31 @@ export function NotificationsPage() {
       <PageHeader
         breadcrumbs={["Automation", "Notification Centre"]}
         title="Notifications & Reminders"
-        subtitle="Durable transactional outbox. Without external WhatsApp/SMS credentials, deliveries dispatch via backend LoggingNotificationProvider."
+        subtitle="Transactional outbox via backend notification provider."
         actions={
           isStaff && (
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={handleScan}
-                className={btnSecondary}
+                className={btnSecondary + " w-full sm:w-auto !px-3 md:!px-4"}
               >
-                <RefreshCw className="w-4 h-4" />{" "}
-                {busyAction === "scan" ? "Scanning..." : "Scan Reminders"}
+                <RefreshCw className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {busyAction === "scan" ? "Scanning..." : "Scan Reminders"}
+                </span>
               </button>
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={handleProcessDue}
-                className={btnPrimary}
+                className={btnPrimary + " w-full sm:w-auto !px-3 md:!px-4"}
               >
-                <Play className="w-4 h-4" />{" "}
-                {busyAction === "process" ? "Processing..." : "Process Due Outbox"}
+                <Play className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {busyAction === "process" ? "Processing..." : "Process Due"}
+                </span>
               </button>
             </div>
           )
@@ -236,26 +245,29 @@ export function NotificationsPage() {
             value: items.filter((i) =>
               ["pending", "processing", "retry_scheduled"].includes(i.status)
             ).length,
+            icon: <Clock className="w-4 h-4" />,
           },
           {
             label: "Sent",
             value: items.filter((i) => i.status === "sent").length,
+            icon: <CheckCheck className="w-4 h-4" />,
           },
           {
             label: "Failed",
             value: items.filter((i) => i.status === "failed").length,
+            icon: <RotateCcw className="w-4 h-4" />,
           },
         ]}
       />
 
       <div className="my-4 flex items-center gap-2">
-        <select
+        <SelectBox
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value);
             setPage(1);
           }}
-          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[180px] px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
         >
           <option value="">All Statuses</option>
           <option value="pending">Pending</option>
@@ -263,7 +275,7 @@ export function NotificationsPage() {
           <option value="retry_scheduled">Retry Scheduled</option>
           <option value="sent">Sent</option>
           <option value="failed">Failed</option>
-        </select>
+        </SelectBox>
       </div>
 
       {error && (
@@ -283,6 +295,48 @@ export function NotificationsPage() {
         onPageChange={setPage}
         emptyTitle="No notifications in queue"
         emptySubtitle="Booking confirmations, 24h lesson reminders, breakdown alerts, and payment receipts appear here."
+        mobileRender={(n) => (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-medium text-[14px] text-[#171717] min-w-0">
+                {n.subject || humanizeEnum(n.event_type)}
+              </div>
+              <StatusBadge status={n.status} />
+            </div>
+            <p className="text-[12.5px] text-[#57544F] leading-snug">{n.body}</p>
+            {n.last_error && (
+              <div className="text-[11.5px] text-[#B5503A]">{n.last_error}</div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0EDE8] text-[11.5px] text-[#8A8884]">
+              <span>
+                {n.channel.toUpperCase()} · {formatDateTimeIST(n.scheduled_for)}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {!n.acknowledged_at ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleAcknowledge(n.id)}
+                    className="fg-press min-h-[40px] px-3 py-1.5 rounded-[6px] border border-[#F0CFC6] bg-[#FDF2EE] active:bg-[#FAE6DF] text-[12px] font-medium text-[#D94E34] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" /> Ack
+                  </button>
+                ) : (
+                  <span className="px-2 py-1 text-[12px]">Read</span>
+                )}
+                {isStaff &&
+                  (n.status === "failed" || n.status === "retry_scheduled") && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRetry(n.id)}
+                      className="fg-press min-h-[40px] px-3 py-1.5 rounded-[6px] border border-[#EBDCC8] bg-[#FFFBEB] active:bg-[#FEF3C7] text-[12px] font-medium text-[#B45309] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Retry
+                    </button>
+                  )}
+              </div>
+            </div>
+          </div>
+        )}
       />
     </div>
   );
