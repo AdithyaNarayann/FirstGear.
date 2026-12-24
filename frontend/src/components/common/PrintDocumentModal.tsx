@@ -41,37 +41,37 @@ export function PrintDocumentModal({
   const sheet = (
     <div
       id="fg-print-portal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/40 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-[#141413]/40 p-2 md:p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-3xl bg-white rounded-[10px] border border-[#E2E1DC] shadow-2xl overflow-hidden">
-        <div className="fg-no-print flex items-center justify-between px-6 py-3.5 border-b border-[#E6E5E2] bg-[#FAFAFA]">
-          <span className="text-[13.5px] font-medium text-[#141413]">
+      <div className="w-full max-w-3xl my-auto bg-white rounded-[10px] border border-[#E2E1DC] shadow-2xl overflow-hidden">
+        <div className="fg-no-print flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:px-6 md:py-3.5 border-b border-[#E6E5E2] bg-[#FAFAFA]">
+          <span className="text-[13px] md:text-[13.5px] font-medium text-[#141413] truncate">
             {isReceipt
               ? `Payment Receipt · ${receipt.receipt_number}`
               : `Tax Invoice · ${invoice.invoice_number}`}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => window.print()}
-              className={btnPrimary + " !h-8 !text-[12.5px]"}
+              className={btnPrimary + " !h-[40px] md:!h-8 !text-[12.5px] !px-3"}
             >
               <Printer className="w-3.5 h-3.5" /> Print / Save PDF
             </button>
             <button
               type="button"
               onClick={onClose}
-              className={btnSecondary + " !h-8 !text-[12.5px]"}
+              className={btnSecondary + " !h-[40px] md:!h-8 !text-[12.5px] !px-3"}
             >
               <X className="w-3.5 h-3.5" /> Close
             </button>
           </div>
         </div>
 
-        <div className="p-8 text-[#141413] space-y-6">
+        <div className="p-4 md:p-8 text-[#141413] space-y-5 md:space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E6E5E2] pb-5">
             <div>
-              <h1 className="text-[22px] font-bold tracking-[-0.02em]">
+              <h1 className="text-[20px] md:text-[22px] font-bold tracking-[-0.02em]">
                 FirstGear Driving School
               </h1>
               <p className="text-[12.5px] text-[#575652] mt-0.5">
@@ -81,7 +81,7 @@ export function PrintDocumentModal({
                 Learner Training Services & RTO Documentation Support
               </p>
             </div>
-            <div className="text-right">
+            <div className="sm:text-right">
               <div className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#8A8984]">
                 {isReceipt ? "OFFICIAL PAYMENT RECEIPT" : "GST & FEE TAX INVOICE"}
               </div>
@@ -96,7 +96,7 @@ export function PrintDocumentModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 text-[13px] bg-[#FAFAFA] border border-[#E6E5E2] rounded-[6px] p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px] bg-[#FAFAFA] border border-[#E6E5E2] rounded-[6px] p-3.5 md:p-4">
             <div>
               <div className="text-[11px] uppercase tracking-[0.05em] text-[#8A8984] font-semibold">
                 Billed To Learner
@@ -110,7 +110,7 @@ export function PrintDocumentModal({
               </div>
             </div>
             {isReceipt ? (
-              <div className="text-right">
+              <div className="sm:text-right">
                 <div className="text-[11px] uppercase tracking-[0.05em] text-[#8A8984] font-semibold">
                   Payment Details
                 </div>
@@ -122,7 +122,7 @@ export function PrintDocumentModal({
                 </div>
               </div>
             ) : (
-              <div className="text-right">
+              <div className="sm:text-right">
                 <div className="text-[11px] uppercase tracking-[0.05em] text-[#8A8984] font-semibold">
                   Balance Summary
                 </div>
@@ -136,8 +136,36 @@ export function PrintDocumentModal({
             )}
           </div>
 
-          <div>
-            <table className="w-full text-[13px] border-collapse">
+          <div className="md:hidden print:hidden space-y-2">
+            {invoice.line_items.map((li) => (
+              <div
+                key={li.id}
+                className="rounded-[6px] border border-[#E6E5E2] bg-[#FAFAFA] p-3 text-[12.5px] space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-medium text-[#141413] leading-snug">
+                    {li.description}
+                  </div>
+                  <span className="font-semibold tabular-nums shrink-0 text-[#141413]">
+                    {formatINR(li.line_total)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-[#575652]">
+                  <span>
+                    {humanizeEnum(li.category)} · {li.quantity} × {formatINR(li.unit_price)}
+                  </span>
+                  <span>
+                    {li.is_taxable
+                      ? `GST ${li.tax_rate_percent}% (${formatINR(li.line_tax)})`
+                      : "Tax-Exempt"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block print:block overflow-x-auto -mx-1 px-1">
+            <table className="w-full min-w-[540px] text-[13px] border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E1DC] text-[11.5px] uppercase tracking-[0.04em] text-[#6B6A65]">
                   <th className="py-2 text-left">Description</th>
