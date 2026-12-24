@@ -35,6 +35,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 export function FleetPage() {
@@ -494,6 +495,7 @@ export function FleetPage() {
             value: vehicles.filter(
               (v) => v.is_active && v.availability_status === "available"
             ).length,
+            icon: <Car className="w-4 h-4" />,
           },
           {
             label: "In Maintenance / Breakdown",
@@ -512,6 +514,7 @@ export function FleetPage() {
                 {
                   label: "Tracked Operating Cost",
                   value: formatINR(totalCost),
+                  icon: <Calendar className="w-4 h-4" />,
                 },
               ]
             : []),
@@ -522,16 +525,17 @@ export function FleetPage() {
         activeTab={tab}
         onChange={setTab}
         tabs={[
-          { id: "vehicles", label: "Vehicles", count: vehicles.length },
+          { id: "vehicles", label: "Vehicles", mobileLabel: "Fleet", count: vehicles.length },
           ...(isStaff
             ? [
                 {
                   id: "maintenance",
                   label: "Maintenance",
+                  mobileLabel: "Maint.",
                   count: allMaintenance.length,
                 },
-                { id: "fines", label: "Traffic Fines", count: fines.length },
-                { id: "expenses", label: "Operating Expenses", count: expenses.length },
+                { id: "fines", label: "Traffic Fines", mobileLabel: "Fines", count: fines.length },
+                { id: "expenses", label: "Operating Expenses", mobileLabel: "Costs", count: expenses.length },
               ]
             : []),
         ]}
@@ -545,6 +549,27 @@ export function FleetPage() {
           keyField={(v) => v.id}
           loading={loading}
           onRowClick={openVehicleDrawer}
+          mobileRender={(v) => (
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-semibold text-[14.5px] text-[#171717]">
+                    {v.registration_number}
+                  </div>
+                  <div className="text-[12.5px] text-[#6E6C68]">
+                    {v.brand} {v.model} · {humanizeEnum(v.vehicle_type)}
+                  </div>
+                </div>
+                <StatusBadge status={v.availability_status} />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px] text-[#73706B]">
+                <span className="tabular-nums">
+                  {v.odometer_km.toLocaleString()} km · {humanizeEnum(v.fuel_type)}
+                </span>
+                <span>Svc: {formatDateIST(v.service_due_date)}</span>
+              </div>
+            </div>
+          )}
           columns={[
             {
               key: "reg",
@@ -609,6 +634,44 @@ export function FleetPage() {
           rows={allMaintenance}
           keyField={(m) => m.id}
           loading={loading}
+          mobileRender={(m) => {
+            const v = vehicles.find((x) => x.id === m.vehicle_id);
+            return (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
+                      {v ? `${v.registration_number} · ${v.model}` : `Vehicle #${m.vehicle_id}`}
+                    </div>
+                    <div className="text-[12px] text-[#6E6C68]">
+                      {humanizeEnum(m.maintenance_type)}
+                      {m.vendor_name ? ` · ${m.vendor_name}` : ""}
+                    </div>
+                  </div>
+                  <StatusBadge status={m.status} />
+                </div>
+                <div className="text-[12.5px] text-[#57544F]">{m.description}</div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0EDE8] text-[12px]">
+                  <span className="font-semibold text-[#171717] tabular-nums">
+                    {formatINR(m.cost)}
+                  </span>
+                  {m.status !== "completed" ? (
+                    <button
+                      type="button"
+                      onClick={() => openCompleteMaintenance(m)}
+                      className={btnSecondary + " !h-[40px] !px-3.5 !text-[12.5px]"}
+                    >
+                      Complete
+                    </button>
+                  ) : (
+                    <span className="text-[#73706B]">
+                      {m.completed_at ? formatDateIST(m.completed_at) : "Closed"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          }}
           columns={[
             {
               key: "veh",
@@ -689,6 +752,40 @@ export function FleetPage() {
         <DataTable
           rows={fines}
           keyField={(f) => f.id}
+          mobileRender={(f) => (
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-[#171717]">{f.violation_type}</div>
+                  <div className="text-[12px] text-[#73706B]">
+                    {f.challan_number || `Fine #${f.id}`} · {formatDateTimeIST(f.violation_at)}
+                  </div>
+                </div>
+                <StatusBadge status={f.status} />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px]">
+                <span className="text-[#6E6C68]">
+                  {f.attributed_instructor_id
+                    ? `Instructor #${f.attributed_instructor_id}`
+                    : "Unattributed"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-semibold text-[#171717] tabular-nums">
+                    {formatINR(f.amount)}
+                  </span>
+                  {f.status === "unpaid" && (
+                    <button
+                      type="button"
+                      onClick={() => handlePayFine(f.id)}
+                      className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                    >
+                      Mark Paid
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           columns={[
             {
               key: "challan",
@@ -754,6 +851,26 @@ export function FleetPage() {
         <DataTable
           rows={expenses}
           keyField={(e) => e.id}
+          mobileRender={(e) => (
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-[#171717] truncate">
+                    {e.description}
+                  </div>
+                  <div className="text-[12px] text-[#73706B]">
+                    {vehicles.find((v) => v.id === e.vehicle_id)
+                      ?.registration_number || `#${e.vehicle_id}`}{" "}
+                    · {formatDateIST(e.incurred_on)}
+                  </div>
+                </div>
+                <StatusBadge status={e.category} />
+              </div>
+              <div className="text-right font-semibold text-[#171717] tabular-nums text-[13.5px]">
+                {formatINR(e.amount)}
+              </div>
+            </div>
+          )}
           columns={[
             {
               key: "date",
@@ -799,7 +916,7 @@ export function FleetPage() {
       >
         <ErrorAlert message={modalErr} />
         <form onSubmit={handleCreateVehicle} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Registration Number *</label>
               <input
@@ -944,7 +1061,7 @@ export function FleetPage() {
                 placeholder="Describe issue (e.g. Starter motor failed at 6:15 AM)..."
                 className={inputCls}
               />
-              <button type="submit" className={btnDanger}>
+              <button type="submit" className={btnDanger + " w-full sm:w-auto"}>
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Report Breakdown
               </button>
@@ -980,32 +1097,41 @@ export function FleetPage() {
                   <div className="text-xs font-semibold text-[#171717]">
                     Log Fuel Fill
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={fuelLitres}
-                      onChange={(e) => setFuelLitres(e.target.value)}
-                      placeholder="Litres"
-                      className={inputCls}
-                    />
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={fuelCost}
-                      onChange={(e) => setFuelCost(e.target.value)}
-                      placeholder="Cost INR"
-                      className={inputCls}
-                    />
-                    <input
-                      type="number"
-                      value={fuelOdo}
-                      onChange={(e) => setFuelOdo(Number(e.target.value))}
-                      placeholder="Odometer km"
-                      className={inputCls}
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className={labelCls}>Fuel (Litres)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={fuelLitres}
+                        onChange={(e) => setFuelLitres(e.target.value)}
+                        placeholder="Litres"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Cost (INR)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={fuelCost}
+                        onChange={(e) => setFuelCost(e.target.value)}
+                        placeholder="Cost INR"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Odometer (km)</label>
+                      <input
+                        type="number"
+                        value={fuelOdo}
+                        onChange={(e) => setFuelOdo(Number(e.target.value))}
+                        placeholder="Odometer km"
+                        className={inputCls}
+                      />
+                    </div>
                   </div>
-                  <button type="submit" className={btnSecondary}>
+                  <button type="submit" className={btnSecondary + " w-full sm:w-auto"}>
                     Save Fuel Log
                   </button>
                 </form>
@@ -1017,7 +1143,7 @@ export function FleetPage() {
                   <div className="text-xs font-semibold text-[#171717]">
                     Record Traffic Fine (Auto-Attributes Driver at Violation Time)
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="datetime-local"
                       value={fineTime}
@@ -1046,7 +1172,7 @@ export function FleetPage() {
                       className={inputCls}
                     />
                   </div>
-                  <button type="submit" className={btnSecondary}>
+                  <button type="submit" className={btnSecondary + " w-full sm:w-auto"}>
                     Record & Attribute Fine
                   </button>
                 </form>
@@ -1054,7 +1180,7 @@ export function FleetPage() {
             )}
 
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h4 className="text-xs font-semibold text-[#171717]">
                   Vehicle Documents (RC / Insurance / PUC)
                 </h4>
@@ -1062,7 +1188,7 @@ export function FleetPage() {
                   <button
                     type="button"
                     onClick={() => navigate("/documents")}
-                    className="text-xs text-[#B5503A] hover:underline"
+                    className="inline-flex items-center min-h-[36px] text-xs font-medium text-[#B5503A] hover:underline cursor-pointer"
                   >
                     Upload / Verify Paper →
                   </button>
@@ -1077,13 +1203,13 @@ export function FleetPage() {
                   {vehDocs.map((doc) => (
                     <div
                       key={doc.id}
-                      className="border border-[#EAE8E4] rounded p-2 text-xs flex items-center justify-between gap-2"
+                      className="border border-[#EAE8E4] rounded p-2 text-xs flex flex-wrap items-center justify-between gap-2"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <span className="font-medium text-[#171717]">
                           {humanizeEnum(doc.document_type)}
                         </span>
-                        <span className="text-[#8A8884] ml-2">
+                        <span className="text-[#8A8884] ml-2 break-all">
                           {doc.original_filename}
                           {doc.expiry_date ? ` · Exp ${formatDateIST(doc.expiry_date)}` : ""}
                         </span>
@@ -1103,7 +1229,7 @@ export function FleetPage() {
                 {maintList.map((m) => (
                   <div
                     key={m.id}
-                    className="border border-[#EAE8E4] rounded p-2.5 text-xs flex items-center justify-between gap-2"
+                    className="border border-[#EAE8E4] rounded p-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-medium text-[#171717]">
@@ -1297,7 +1423,7 @@ export function FleetPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Vehicle *</label>
-              <select
+              <SelectBox
                 required
                 value={schedVehicleId}
                 onChange={(e) => setSchedVehicleId(Number(e.target.value))}
@@ -1309,11 +1435,11 @@ export function FleetPage() {
                     {v.registration_number} • {v.brand} {v.model}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Maintenance Type *</label>
-              <select
+              <SelectBox
                 value={schedType}
                 onChange={(e) => setSchedType(e.target.value)}
                 className={inputCls}
@@ -1323,7 +1449,7 @@ export function FleetPage() {
                 <option value="inspection">Inspection / Fitness</option>
                 <option value="tyre_battery">Tyre / Battery</option>
                 <option value="other">Other</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Vendor / Service Centre</label>
