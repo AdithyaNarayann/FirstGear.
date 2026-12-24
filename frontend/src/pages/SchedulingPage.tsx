@@ -86,6 +86,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 function isClassroomComponent(comp?: CreditBalance): boolean {
@@ -145,6 +146,7 @@ export function SchedulingPage() {
     user?.role === "student";
 
   const [tab, setTab] = useState("bookings");
+  const [mobileShiftSection, setMobileShiftSection] = useState<"leave" | "shifts">("leave");
   const [viewMode, setViewMode] = useState<"calendar" | "table">(
     searchParams.get("needs_reassignment") === "true" ? "table" : "calendar"
   );
@@ -884,17 +886,19 @@ export function SchedulingPage() {
         activeTab={tab}
         onChange={setTab}
         tabs={[
-          { id: "bookings", label: "Timetable & Bookings", count: total },
+          { id: "bookings", label: "Timetable & Bookings", mobileLabel: "Bookings", count: total },
           ...(isStaff || isInstructor
             ? [
                 {
                   id: "shifts",
                   label: "Shifts & Leave",
+                  mobileLabel: "Shifts",
                   count: shiftSummaryRows.length + leaves.length,
                 },
                 {
                   id: "holidays",
                   label: "Holidays & Classrooms",
+                  mobileLabel: "Days & Rooms",
                   count: holidays.length + classrooms.length,
                 },
               ]
@@ -905,9 +909,9 @@ export function SchedulingPage() {
       <ErrorAlert message={error} />
 
       {tab === "bookings" && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-2">
+        <div className="fg-animate-fade">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 mb-4">
+            <div className="grid grid-cols-2 p-1 rounded-[10px] bg-[#EFECE7]/85 border border-[#E6E2DA] gap-1 sm:flex sm:bg-transparent sm:border-0 sm:p-0 sm:gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -916,11 +920,11 @@ export function SchedulingPage() {
                 }}
                 className={
                   viewMode === "calendar"
-                    ? "fg-btn fg-btn-primary h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#18181B] bg-[#18181B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
-                    : btnSecondary
+                    ? "fg-btn h-[36px] sm:h-10 rounded-[7px] sm:rounded-[6px] inline-flex items-center justify-center gap-1.5 bg-white sm:bg-[#18181B] text-[#171717] sm:text-white shadow-xs sm:shadow-none sm:border sm:border-[#18181B] px-3 sm:px-4 text-[13px] sm:text-[13.5px] font-semibold sm:font-medium cursor-pointer"
+                    : "fg-btn h-[36px] sm:h-10 rounded-[7px] sm:rounded-[6px] inline-flex items-center justify-center gap-1.5 text-[#6E6C68] sm:bg-white sm:text-[#171717] sm:border sm:border-[#E2DFDA] px-3 sm:px-4 text-[13px] sm:text-[13.5px] font-medium cursor-pointer"
                 }
               >
-                <CalendarIcon className="w-4 h-4" />
+                <CalendarIcon className="w-3.5 h-3.5" />
                 Day Calendar
               </button>
               <button
@@ -931,15 +935,40 @@ export function SchedulingPage() {
                 }}
                 className={
                   viewMode === "table"
-                    ? "fg-btn fg-btn-primary h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#18181B] bg-[#18181B] text-white px-4 text-[13.5px] font-medium cursor-pointer"
-                    : btnSecondary
+                    ? "fg-btn h-[36px] sm:h-10 rounded-[7px] sm:rounded-[6px] inline-flex items-center justify-center gap-1.5 bg-white sm:bg-[#18181B] text-[#171717] sm:text-white shadow-xs sm:shadow-none sm:border sm:border-[#18181B] px-3 sm:px-4 text-[13px] sm:text-[13.5px] font-semibold sm:font-medium cursor-pointer"
+                    : "fg-btn h-[36px] sm:h-10 rounded-[7px] sm:rounded-[6px] inline-flex items-center justify-center gap-1.5 text-[#6E6C68] sm:bg-white sm:text-[#171717] sm:border sm:border-[#E2DFDA] px-3 sm:px-4 text-[13px] sm:text-[13.5px] font-medium cursor-pointer"
                 }
               >
-                All Bookings Table
+                All Bookings
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+              {viewMode === "calendar" && (
+                <input
+                  type="date"
+                  value={calendarDate}
+                  onChange={(e) => setCalendarDate(e.target.value)}
+                  className="h-11 md:h-10 w-full sm:w-auto rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-[13.5px] text-[#171717]"
+                />
+              )}
+              <SelectBox
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className={`h-11 md:h-10 w-full sm:w-auto sm:min-w-[160px] rounded-[6px] border border-[#E2DFDA] bg-white px-3 text-[15px] md:text-[13.5px] font-medium text-[#171717] ${
+                  viewMode !== "calendar" && !isStaff ? "col-span-2" : ""
+                }`}
+              >
+                <option value="">All Statuses</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="rescheduled">Rescheduled</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled_early">Cancelled Early</option>
+                <option value="cancelled_late">Cancelled Late</option>
+              </SelectBox>
               {isStaff && (
                 <button
                   type="button"
@@ -952,37 +981,17 @@ export function SchedulingPage() {
                   }}
                   className={
                     needsReassignOnly
-                      ? "fg-btn fg-btn-danger h-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#C23B2B] bg-[#FEF5F4] text-[#C23B2B] px-3.5 text-[13px] font-medium cursor-pointer"
-                      : btnSecondary
+                      ? `fg-btn fg-btn-danger h-11 md:h-10 inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#C23B2B] bg-[#FEF5F4] text-[#C23B2B] px-3 text-[13px] font-medium cursor-pointer ${
+                          viewMode === "calendar" ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"
+                        }`
+                      : btnSecondary +
+                        ` ${viewMode === "calendar" ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"}`
                   }
                 >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Needs Reassignment
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Needs Reassignment</span>
                 </button>
               )}
-              {viewMode === "calendar" && (
-                <input
-                  type="date"
-                  value={calendarDate}
-                  onChange={(e) => setCalendarDate(e.target.value)}
-                  className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] text-[#171717]"
-                />
-              )}
-              <select
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white px-3.5 text-[13.5px] font-medium text-[#171717]"
-              >
-                <option value="">All Statuses</option>
-                <option value="scheduled">Scheduled</option>
-                <option value="rescheduled">Rescheduled</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled_early">Cancelled Early</option>
-                <option value="cancelled_late">Cancelled Late</option>
-              </select>
             </div>
           </div>
 
@@ -990,47 +999,52 @@ export function SchedulingPage() {
             <div className="rounded-lg border border-[#EAE8E4] bg-white overflow-hidden">
               <div className="bg-[#FAF9F7] px-4 py-2.5 border-b border-[#EAE8E4] flex items-center justify-between text-xs text-[#8A8884]">
                 <span className="font-medium text-[#171717]">
-                  Timetable for {calendarDate} (IST)
+                  Timetable for {formatDateIST(calendarDate)}
                 </span>
-                <span>{dayBookings.length} scheduled slots</span>
+                <span className="tabular-nums">{dayBookings.length} slots</span>
               </div>
               {dayBookings.length === 0 ? (
-                <div className="p-10 text-center text-xs text-[#8A8884]">
-                  No lessons scheduled on {calendarDate}. Switch date or inspect All Bookings Table.
+                <div className="p-8 md:p-10 text-center text-xs text-[#8A8884]">
+                  No lessons scheduled on {calendarDate}. Switch date or inspect All Bookings.
                 </div>
               ) : (
-                <div className="divide-y divide-[#F0EDE8] max-h-[460px] overflow-y-auto">
+                <div className="divide-y divide-[#F0EDE8] md:max-h-[460px] md:overflow-y-auto">
                   {dayBookings.map((b) => (
                     <div
                       key={b.id}
                       onClick={() => openBookingDrawer(b)}
-                      className="group px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAF9F7] active:bg-[#F3F0EA] transition-colors duration-150 cursor-pointer"
+                      className="group px-3.5 py-3 md:px-4 md:py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3 hover:bg-[#FAF9F7] active:bg-[#F3F0EA] transition-colors duration-150 cursor-pointer"
                     >
-                      <div className="flex items-center gap-4">
-                        <div className="w-36 text-[13px] font-semibold text-[#171717] tabular-nums">
-                          {formatTimeIST(b.start_time)} –{" "}
-                          {formatTimeIST(b.end_time)}
+                      <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-4 min-w-0">
+                        <div className="flex items-center justify-between gap-2 md:w-36 shrink-0">
+                          <span className="text-[12.5px] md:text-[13px] font-semibold text-[#D94E34] md:text-[#171717] tabular-nums">
+                            {formatTimeIST(b.start_time)} –{" "}
+                            {formatTimeIST(b.end_time)}
+                          </span>
+                          <span className="md:hidden">
+                            <StatusBadge status={b.status} />
+                          </span>
                         </div>
-                        <div>
-                          <div className="text-[14.5px] font-medium text-[#171717] flex items-center gap-2.5">
-                            <span>
+                        <div className="min-w-0">
+                          <div className="text-[14.5px] font-medium text-[#171717] flex flex-wrap items-center gap-2">
+                            <span className="truncate">
                               {b.student_name || b.lead_name || "Learner"}
                             </span>
                             {b.needs_reassignment && (
-                              <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#C23B2B]">
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#C23B2B]">
                                 <AlertTriangle className="w-3 h-3" />
                                 Needs Reassignment
                               </span>
                             )}
                           </div>
-                          <div className="text-[12.5px] text-[#73706B]">
+                          <div className="text-[12px] md:text-[12.5px] text-[#73706B] truncate">
                             {humanizeEnum(b.session_type)} •{" "}
                             {b.instructor_name || "Unassigned"} •{" "}
                             {b.classroom_label || b.vehicle_label || "Unassigned"}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="hidden md:flex items-center gap-2.5 shrink-0">
                         <span className="text-[12px] font-mono text-[#73706B]">
                           {b.booking_number}
                         </span>
@@ -1051,6 +1065,36 @@ export function SchedulingPage() {
               total={total}
               onPageChange={setPage}
               onRowClick={openBookingDrawer}
+              mobileRender={(b) => (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-[#D94E34] tabular-nums">
+                      {formatDateTimeIST(b.start_time)}
+                    </span>
+                    <StatusBadge status={b.status} />
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-medium text-[14.5px] text-[#171717] truncate">
+                      {b.student_name || b.lead_name || "Trial Lead"}
+                    </span>
+                    {b.needs_reassignment && (
+                      <span className="text-[10.5px] font-medium text-[#9E3F2B] border border-[#DFD2CE] bg-[#FBF0ED] px-1.5 py-0.5 rounded shrink-0">
+                        Reassign
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[12.5px] text-[#57544F] leading-snug">
+                    {b.instructor_name || "Unassigned"} ·{" "}
+                    {b.classroom_label || b.vehicle_label || "—"}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[11.5px] text-[#8A8884]">
+                    <span>{humanizeEnum(b.session_type)}</span>
+                    <span className="font-mono shrink-0">
+                      {b.booking_number}
+                    </span>
+                  </div>
+                </div>
+              )}
               columns={[
                 {
                   key: "ref",
@@ -1103,247 +1147,365 @@ export function SchedulingPage() {
               ]}
             />
           )}
-        </>
+        </div>
       )}
 
       {tab === "shifts" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <form
-              onSubmit={handleLeaveSubmit}
-              className="rounded-lg border border-[#EAE8E4] p-4 space-y-3"
+        <div className="space-y-4">
+          <div className="md:hidden grid grid-cols-2 gap-2 rounded-[8px] border border-[#EAE8E4] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setMobileShiftSection("leave")}
+              className={`fg-press h-[40px] rounded-[6px] text-[13px] font-medium cursor-pointer ${
+                mobileShiftSection === "leave"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#6E6C68]"
+              }`}
             >
-              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
-                {isInstructor ? "Request Leave" : "Record Instructor Leave"}
-              </h3>
-              {!isInstructor && (
-                <div>
-                  <label className={labelCls}>Instructor *</label>
-                  <select
-                    required
-                    value={leaveInstId}
-                    onChange={(e) => setLeaveInstId(Number(e.target.value))}
-                    className={inputCls}
-                  >
-                    <option value="">Select instructor...</option>
-                    {instructors.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.full_name} ({i.employee_code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className={labelCls}>Leave Type</label>
-                  <select
-                    value={leaveType}
-                    onChange={(e) => setLeaveType(e.target.value)}
-                    className={inputCls}
-                  >
-                    <option value="sick">Sick</option>
-                    <option value="casual">Casual</option>
-                    <option value="emergency">Emergency</option>
-                    <option value="earned">Earned</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelCls}>Reason *</label>
-                  <input
-                    type="text"
-                    required
-                    value={leaveReason}
-                    onChange={(e) => setLeaveReason(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>From (IST)</label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={leaveStart}
-                    onChange={(e) => setLeaveStart(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>To (IST)</label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={leaveEnd}
-                    onChange={(e) => setLeaveEnd(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-              <button type="submit" className={btnPrimary}>
-                Submit Leave
-              </button>
-            </form>
+              Leave ({leaves.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileShiftSection("shifts")}
+              className={`fg-press h-[40px] rounded-[6px] text-[13px] font-medium cursor-pointer ${
+                mobileShiftSection === "shifts"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#6E6C68]"
+              }`}
+            >
+              Shifts ({shiftSummaryRows.length})
+            </button>
+          </div>
 
-            <div>
-              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
-                Leave Records
-              </h3>
-              <DataTable
-                rows={leaves}
-                keyField={(l) => l.id}
-                columns={[
-                  {
-                    key: "inst",
-                    header: "Instructor",
-                    render: (l) =>
-                      instructors.find((i) => i.id === l.instructor_id)
-                        ?.full_name || `#${l.instructor_id}`,
-                  },
-                  {
-                    key: "window",
-                    header: "Window",
-                    render: (l) =>
-                      `${formatDateTimeIST(l.start_at)} → ${formatDateTimeIST(
-                        l.end_at
-                      )}`,
-                  },
-                  {
-                    key: "status",
-                    header: "Status",
-                    render: (l) => <StatusBadge status={l.status} />,
-                  },
-                  {
-                    key: "act",
-                    header: "",
-                    render: (l) =>
-                      isStaff && l.status === "pending" ? (
-                        <div className="flex gap-1.5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div
+              className={`space-y-4 ${
+                mobileShiftSection === "leave" ? "block" : "hidden md:block"
+              }`}
+            >
+              <form
+                onSubmit={handleLeaveSubmit}
+                className="rounded-lg border border-[#EAE8E4] bg-white p-4 space-y-3"
+              >
+                <h3 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+                  {isInstructor ? "Request Leave" : "Record Instructor Leave"}
+                </h3>
+                {!isInstructor && (
+                  <div>
+                    <label className={labelCls}>Instructor *</label>
+                    <select
+                      required
+                      value={leaveInstId}
+                      onChange={(e) => setLeaveInstId(Number(e.target.value))}
+                      className={inputCls}
+                    >
+                      <option value="">Select instructor...</option>
+                      {instructors.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.full_name} ({i.employee_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={labelCls}>Leave Type</label>
+                    <select
+                      value={leaveType}
+                      onChange={(e) => setLeaveType(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="sick">Sick</option>
+                      <option value="casual">Casual</option>
+                      <option value="emergency">Emergency</option>
+                      <option value="earned">Earned</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Reason *</label>
+                    <input
+                      type="text"
+                      required
+                      value={leaveReason}
+                      onChange={(e) => setLeaveReason(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>From (IST)</label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={leaveStart}
+                      onChange={(e) => setLeaveStart(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>To (IST)</label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={leaveEnd}
+                      onChange={(e) => setLeaveEnd(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+                <button type="submit" className={btnPrimary + " w-full sm:w-auto"}>
+                  Submit Leave
+                </button>
+              </form>
+
+              <div>
+                <h3 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717] mb-2.5">
+                  Leave Records
+                </h3>
+                <DataTable
+                  rows={leaves}
+                  keyField={(l) => l.id}
+                  mobileRender={(l) => (
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-medium text-[#171717]">
+                          {instructors.find((i) => i.id === l.instructor_id)
+                            ?.full_name || `#${l.instructor_id}`}
+                        </div>
+                        <StatusBadge status={l.status} />
+                      </div>
+                      <div className="text-[12px] text-[#6E6C68]">
+                        {formatDateTimeIST(l.start_at)} → {formatDateTimeIST(l.end_at)}
+                      </div>
+                      {isStaff && l.status === "pending" && (
+                        <div className="flex gap-2 pt-1.5 border-t border-[#F0EDE8]">
                           <button
                             type="button"
                             onClick={() => handleLeaveReview(l.id, true)}
-                            className={btnSecondary}
+                            className={btnSecondary + " flex-1 !h-[40px] !text-xs"}
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             onClick={() => handleLeaveReview(l.id, false)}
-                            className={btnDanger}
+                            className={btnDanger + " flex-1 !h-[40px] !text-xs"}
                           >
                             Reject
                           </button>
                         </div>
-                      ) : null,
-                  },
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
-                Configured Instructor Shifts (06:00 – 20:00 IST)
-              </h3>
-              {isStaff && (
-                <button
-                  type="button"
-                  onClick={openCreateShift}
-                  className={btnPrimary}
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Shift
-                </button>
-              )}
-            </div>
-            <DataTable
-              rows={shiftSummaryRows}
-              keyField={(s) => s.key}
-              emptyTitle="No instructor shifts configured"
-              columns={[
-                {
-                  key: "inst",
-                  header: "Instructor",
-                  render: (s) =>
-                    instructors.find((i) => i.id === s.instructor_id)
-                      ?.full_name || `#${s.instructor_id}`,
-                },
-                {
-                  key: "type",
-                  header: "Shift",
-                  render: (s) => humanizeEnum(s.shift_type),
-                },
-                {
-                  key: "day",
-                  header: "Day / Date",
-                  render: (s) => s.day_label,
-                },
-                {
-                  key: "hours",
-                  header: "Hours",
-                  render: (s) => (
-                    <span className="tabular-nums">{s.hours}</span>
-                  ),
-                },
-              ]}
-            />
-
-            {isStaff && shifts.length > 0 && (
-              <div>
-                <h4 className="text-[14px] font-semibold text-[#171717] mb-2">
-                  Individual Shift Rules (Edit / Remove)
-                </h4>
-                <DataTable
-                  rows={shifts}
-                  keyField={(s) => s.id}
+                      )}
+                    </div>
+                  )}
                   columns={[
                     {
                       key: "inst",
                       header: "Instructor",
-                      render: (s) =>
-                        instructors.find((i) => i.id === s.instructor_id)
-                          ?.full_name || `#${s.instructor_id}`,
+                      render: (l) =>
+                        instructors.find((i) => i.id === l.instructor_id)
+                          ?.full_name || `#${l.instructor_id}`,
                     },
                     {
-                      key: "day",
-                      header: "Day / Date",
-                      render: (s) =>
-                        s.shift_date
-                          ? formatDateIST(s.shift_date)
-                          : s.day_of_week !== null
-                          ? DAY_SHORT[s.day_of_week]
-                          : "—",
-                    },
-                    {
-                      key: "win",
+                      key: "window",
                       header: "Window",
-                      render: (s) => `${s.start_time.slice(0, 5)} – ${s.end_time.slice(0, 5)}`,
+                      render: (l) =>
+                        `${formatDateTimeIST(l.start_at)} → ${formatDateTimeIST(
+                          l.end_at
+                        )}`,
+                    },
+                    {
+                      key: "status",
+                      header: "Status",
+                      render: (l) => <StatusBadge status={l.status} />,
                     },
                     {
                       key: "act",
                       header: "",
-                      render: (s) => (
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditShift(s)}
-                            className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
-                          >
-                            <Edit3 className="w-3 h-3" /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeactivateShift(s.id)}
-                            className={btnDanger + " !h-8 !px-2.5 !text-[12px]"}
-                          >
-                            <Trash2 className="w-3 h-3" /> Remove
-                          </button>
-                        </div>
-                      ),
+                      render: (l) =>
+                        isStaff && l.status === "pending" ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleLeaveReview(l.id, true)}
+                              className={btnSecondary}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLeaveReview(l.id, false)}
+                              className={btnDanger}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : null,
                     },
                   ]}
                 />
               </div>
-            )}
+            </div>
+
+            <div
+              className={`space-y-4 ${
+                mobileShiftSection === "shifts" ? "block" : "hidden md:block"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+                  Configured Instructor Shifts (06:00 – 20:00 IST)
+                </h3>
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={openCreateShift}
+                    className={btnPrimary}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Shift
+                  </button>
+                )}
+              </div>
+              <DataTable
+                rows={shiftSummaryRows}
+                keyField={(s) => s.key}
+                emptyTitle="No instructor shifts configured"
+                mobileRender={(s) => (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#171717] truncate">
+                        {instructors.find((i) => i.id === s.instructor_id)
+                          ?.full_name || `#${s.instructor_id}`}
+                      </div>
+                      <div className="text-[12px] text-[#6E6C68]">
+                        {humanizeEnum(s.shift_type)} · {s.day_label}
+                      </div>
+                    </div>
+                    <span className="font-mono text-[12.5px] font-medium text-[#171717] shrink-0">
+                      {s.hours}
+                    </span>
+                  </div>
+                )}
+                columns={[
+                  {
+                    key: "inst",
+                    header: "Instructor",
+                    render: (s) =>
+                      instructors.find((i) => i.id === s.instructor_id)
+                        ?.full_name || `#${s.instructor_id}`,
+                  },
+                  {
+                    key: "type",
+                    header: "Shift",
+                    render: (s) => humanizeEnum(s.shift_type),
+                  },
+                  {
+                    key: "day",
+                    header: "Day / Date",
+                    render: (s) => s.day_label,
+                  },
+                  {
+                    key: "hours",
+                    header: "Hours",
+                    render: (s) => (
+                      <span className="tabular-nums">{s.hours}</span>
+                    ),
+                  },
+                ]}
+              />
+
+              {isStaff && shifts.length > 0 && (
+                <div>
+                  <h4 className="text-[14px] font-semibold text-[#171717] mb-2">
+                    Individual Shift Rules (Edit / Remove)
+                  </h4>
+                  <DataTable
+                    rows={shifts}
+                    keyField={(s) => s.id}
+                    mobileRender={(s) => (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#171717] truncate">
+                            {instructors.find((i) => i.id === s.instructor_id)
+                              ?.full_name || `#${s.instructor_id}`}
+                          </div>
+                          <div className="text-[12px] text-[#6E6C68]">
+                            {s.shift_date
+                              ? formatDateIST(s.shift_date)
+                              : s.day_of_week !== null
+                              ? DAY_SHORT[s.day_of_week]
+                              : "—"}{" "}
+                            · {s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditShift(s)}
+                            className={btnSecondary + " !h-[40px] !px-3 !text-[12px]"}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeactivateShift(s.id)}
+                            className={btnDanger + " !h-[40px] !px-3 !text-[12px]"}
+                            aria-label="Remove shift rule"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    columns={[
+                      {
+                        key: "inst",
+                        header: "Instructor",
+                        render: (s) =>
+                          instructors.find((i) => i.id === s.instructor_id)
+                            ?.full_name || `#${s.instructor_id}`,
+                      },
+                      {
+                        key: "day",
+                        header: "Day / Date",
+                        render: (s) =>
+                          s.shift_date
+                            ? formatDateIST(s.shift_date)
+                            : s.day_of_week !== null
+                            ? DAY_SHORT[s.day_of_week]
+                            : "—",
+                      },
+                      {
+                        key: "win",
+                        header: "Window",
+                        render: (s) => `${s.start_time.slice(0, 5)} – ${s.end_time.slice(0, 5)}`,
+                      },
+                      {
+                        key: "act",
+                        header: "",
+                        render: (s) => (
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditShift(s)}
+                              className={btnSecondary + " !h-8 !px-2.5 !text-[12px]"}
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeactivateShift(s.id)}
+                              className={btnDanger + " !h-8 !px-2.5 !text-[12px]"}
+                            >
+                              <Trash2 className="w-3 h-3" /> Remove
+                            </button>
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1404,6 +1566,34 @@ export function SchedulingPage() {
                 rows={holidays}
                 keyField={(h) => h.id}
                 emptyTitle="No school holidays configured"
+                emptySubtitle="Add public holidays or school closure days to block slots."
+                mobileRender={(h) => (
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[13.5px] text-[#171717] truncate">
+                        {h.name}
+                      </div>
+                      <div className="text-[12px] text-[#666666] mt-0.5 tabular-nums">
+                        {formatDateIST(h.holiday_date)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <StatusBadge
+                        status={h.is_closed ? "cancelled" : "active"}
+                        label={h.is_closed ? "Closed" : "Open"}
+                      />
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHoliday(h.id)}
+                          className={btnDanger + " !h-[40px] md:!h-8 !px-3 !text-[12px]"}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 columns={[
                   {
                     key: "date",
@@ -1509,6 +1699,22 @@ export function SchedulingPage() {
                 rows={classrooms}
                 keyField={(c) => c.id}
                 emptyTitle="No classrooms configured"
+                mobileRender={(c) => (
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[13.5px] text-[#171717] truncate">
+                        {c.name}
+                      </div>
+                      <div className="text-[12px] text-[#666666] mt-0.5">
+                        {c.code}
+                        {c.location ? ` · ${c.location}` : ""}
+                      </div>
+                    </div>
+                    <span className="text-[12px] font-medium text-[#171717] bg-[#F7F5F2] border border-[#EAE8E4] px-2 py-0.5 rounded-[5px] shrink-0 tabular-nums">
+                      {c.capacity} seats
+                    </span>
+                  </div>
+                )}
                 columns={[
                   { key: "code", header: "Code", render: (c) => c.code },
                   { key: "name", header: "Classroom", render: (c) => c.name },
@@ -1565,7 +1771,7 @@ export function SchedulingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Active Enrolment *</label>
-              <select
+              <SelectBox
                 required
                 value={selectedEnrId}
                 onChange={(e) => setSelectedEnrId(Number(e.target.value))}
@@ -1578,22 +1784,28 @@ export function SchedulingPage() {
                     {enr.course_name_snapshot} ({enr.enrollment_number})
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Lesson Component *</label>
-              <select
+              <SelectBox
                 required
                 value={selectedCompId}
                 onChange={(e) => setSelectedCompId(Number(e.target.value))}
                 className={inputCls}
               >
-                {enrCredits.map((c) => (
-                  <option key={c.component_id} value={c.component_id}>
-                    {c.label} ({c.available_to_book} bookable)
+                {enrCredits.length === 0 ? (
+                  <option value="">
+                    {selectedEnrId ? "Loading components..." : "Select enrolment first"}
                   </option>
-                ))}
-              </select>
+                ) : (
+                  enrCredits.map((c) => (
+                    <option key={c.component_id} value={c.component_id}>
+                      {c.label} ({c.available_to_book} bookable)
+                    </option>
+                  ))
+                )}
+              </SelectBox>
             </div>
           </div>
 
@@ -1610,7 +1822,7 @@ export function SchedulingPage() {
             </div>
             <div>
               <label className={labelCls}>Instructor Preference</label>
-              <select
+              <SelectBox
                 value={genderPref}
                 onChange={(e) => setGenderPref(e.target.value)}
                 className={inputCls}
@@ -1618,7 +1830,7 @@ export function SchedulingPage() {
                 <option value="">Use Profile Default / Any</option>
                 <option value="female">Woman Instructor</option>
                 <option value="male">Male Instructor</option>
-              </select>
+              </SelectBox>
             </div>
             <div className="flex items-end">
               <button
@@ -1677,7 +1889,7 @@ export function SchedulingPage() {
             </div>
             <div>
               <label className={labelCls}>Specific Instructor (Optional)</label>
-              <select
+              <SelectBox
                 value={prefInstId}
                 onChange={(e) => setPrefInstId(e.target.value)}
                 className={inputCls}
@@ -1688,7 +1900,7 @@ export function SchedulingPage() {
                     {i.full_name} ({humanizeEnum(i.gender)})
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>
@@ -1697,7 +1909,7 @@ export function SchedulingPage() {
                   : "Specific Vehicle (Optional)"}
               </label>
               {selectedIsClassroom ? (
-                <select
+                <SelectBox
                   value={prefClassroomId}
                   onChange={(e) => setPrefClassroomId(e.target.value)}
                   className={inputCls}
@@ -1708,9 +1920,9 @@ export function SchedulingPage() {
                       {c.code} — {c.name} ({c.capacity} seats)
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               ) : (
-                <select
+                <SelectBox
                   value={prefVehId}
                   onChange={(e) => setPrefVehId(e.target.value)}
                   className={inputCls}
@@ -1721,7 +1933,7 @@ export function SchedulingPage() {
                       {v.registration_number} ({humanizeEnum(v.vehicle_type)})
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               )}
             </div>
           </div>
@@ -1849,7 +2061,7 @@ export function SchedulingPage() {
                   {bookingContext.student_id && (
                     <Link
                       to={`/students/${bookingContext.student_id}`}
-                      className="text-[12px] font-medium text-[#9E3F2B] hover:underline"
+                      className="inline-flex items-center min-h-[36px] px-2 -mr-2 rounded-[6px] text-[12px] font-medium text-[#9E3F2B] active:bg-[#FDF2EE] hover:underline"
                     >
                       Open Learner Profile →
                     </Link>
@@ -1922,11 +2134,11 @@ export function SchedulingPage() {
             ) && (
               <>
                 {(isStaff || isInstructor) && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <button
                       type="button"
                       onClick={openCompleteModal}
-                      className={btnPrimary}
+                      className={btnPrimary + " w-full sm:w-auto"}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Complete Lesson & Record Progress
@@ -1934,7 +2146,7 @@ export function SchedulingPage() {
                     <button
                       type="button"
                       onClick={handleNoShow}
-                      className={btnSecondary}
+                      className={btnSecondary + " w-full sm:w-auto"}
                     >
                       Mark No-Show
                     </button>
@@ -1950,7 +2162,7 @@ export function SchedulingPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
                           <label className={labelCls}>Instructor</label>
-                          <select
+                          <SelectBox
                             value={reassignInstId}
                             onChange={(e) => setReassignInstId(e.target.value)}
                             className={inputCls}
@@ -1961,13 +2173,13 @@ export function SchedulingPage() {
                                 {i.full_name}
                               </option>
                             ))}
-                          </select>
+                          </SelectBox>
                         </div>
                         {activeBooking.session_type === "road_signs_class" ||
                         activeBooking.session_type === "theory_class" ? (
                           <div>
                             <label className={labelCls}>Replacement Classroom</label>
-                            <select
+                            <SelectBox
                               value={reassignRoomId}
                               onChange={(e) => setReassignRoomId(e.target.value)}
                               className={inputCls}
@@ -1978,12 +2190,12 @@ export function SchedulingPage() {
                                   {c.code} — {c.name}
                                 </option>
                               ))}
-                            </select>
+                            </SelectBox>
                           </div>
                         ) : (
                           <div>
                             <label className={labelCls}>Replacement Available Vehicle</label>
-                            <select
+                            <SelectBox
                               value={reassignVehId}
                               onChange={(e) => setReassignVehId(e.target.value)}
                               className={inputCls}
@@ -1996,7 +2208,7 @@ export function SchedulingPage() {
                                     {v.registration_number} ({humanizeEnum(v.vehicle_type)})
                                   </option>
                                 ))}
-                            </select>
+                            </SelectBox>
                           </div>
                         )}
                       </div>
@@ -2009,7 +2221,7 @@ export function SchedulingPage() {
                         Keep original lesson date & time (uses Reschedule inputs below if unchecked)
                       </label>
                       {!reassignKeepTime && (
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <input
                             type="date"
                             value={reschedDate}
@@ -2082,7 +2294,7 @@ export function SchedulingPage() {
                     <div className="text-xs font-semibold text-[#171717]">
                       Reschedule Lesson
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         type="date"
                         value={reschedDate}
@@ -2170,7 +2382,7 @@ export function SchedulingPage() {
       >
         <form onSubmit={handleCompleteSubmit} className="space-y-3.5">
           <ErrorAlert message={evalErr} />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Overall Performance Rating (1–5)</label>
               <select
@@ -2209,7 +2421,7 @@ export function SchedulingPage() {
                 return (
                   <div
                     key={skill.id}
-                    className="px-3 py-2 flex items-center justify-between gap-3 text-xs"
+                    className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs"
                   >
                     <label className="flex items-center gap-2 cursor-pointer flex-1">
                       <input
@@ -2315,7 +2527,7 @@ export function SchedulingPage() {
           {!editingShift && (
             <div>
               <label className={labelCls}>Instructor *</label>
-              <select
+              <SelectBox
                 required
                 value={shiftInstId}
                 onChange={(e) => setShiftInstId(Number(e.target.value))}
@@ -2327,13 +2539,13 @@ export function SchedulingPage() {
                     {i.full_name}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Shift Type *</label>
-              <select
+              <SelectBox
                 value={shiftType}
                 onChange={(e) => {
                   const t = e.target.value as "morning" | "evening" | "custom";
@@ -2351,11 +2563,11 @@ export function SchedulingPage() {
                 <option value="morning">Morning (06:00–13:00)</option>
                 <option value="evening">Evening (13:00–20:00)</option>
                 <option value="custom">Custom Window</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Recurring Day (or clear for date)</label>
-              <select
+              <SelectBox
                 value={shiftDate ? "" : shiftDayOfWeek}
                 onChange={(e) => {
                   setShiftDayOfWeek(e.target.value);
@@ -2369,7 +2581,7 @@ export function SchedulingPage() {
                     {d}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
