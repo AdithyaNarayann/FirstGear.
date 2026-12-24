@@ -23,6 +23,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import { formatDateIST, formatDateTimeIST, humanizeEnum } from "../utils/format";
 import type {
@@ -419,7 +420,11 @@ export function DocumentsPage() {
 
       <KpiStrip
         items={[
-          { label: "Visible Documents", value: docs.length },
+          {
+            label: "Visible Documents",
+            value: docs.length,
+            icon: <FileSignature className="w-4 h-4" />,
+          },
           {
             label: "Verified",
             value: docs.filter((d) => d.verification_status === "verified").length,
@@ -428,6 +433,7 @@ export function DocumentsPage() {
           {
             label: "Pending Review",
             value: docs.filter((d) => d.verification_status === "pending").length,
+            icon: <Upload className="w-4 h-4" />,
           },
           {
             label: "Rejected",
@@ -437,67 +443,73 @@ export function DocumentsPage() {
         ]}
       />
 
-      <div className="flex flex-wrap items-center gap-2.5 my-4">
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
-        >
-          <option value="">All Verification States</option>
-          <option value="pending">Pending</option>
-          <option value="verified">Verified</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <select
-          value={ownerFilter}
-          onChange={(e) => setOwnerFilter(e.target.value)}
-          className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
-        >
-          <option value="">All Record Types</option>
-          <option value="student">Student</option>
-          <option value="enrollment">Enrolment</option>
-          <option value="vehicle">Vehicle</option>
-          <option value="instructor">Instructor</option>
-        </select>
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 my-4">
+        <div className="grid grid-cols-2 sm:flex gap-2">
+          <SelectBox
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[140px] px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          >
+            <option value="">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="verified">Verified</option>
+            <option value="rejected">Rejected</option>
+          </SelectBox>
+          <SelectBox
+            value={ownerFilter}
+            onChange={(e) => setOwnerFilter(e.target.value)}
+            className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[140px] px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+          >
+            <option value="">All Types</option>
+            <option value="student">Student</option>
+            <option value="enrollment">Enrolment</option>
+            <option value="vehicle">Vehicle</option>
+            <option value="instructor">Instructor</option>
+          </SelectBox>
+        </div>
         {students.length > 0 && (
-          <select
+          <SelectBox
             value={kycStudentId}
             onChange={(e) => setKycStudentId(e.target.value)}
-            className="h-10 px-3.5 text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+            className="h-11 md:h-10 w-full sm:w-auto sm:min-w-[240px] sm:max-w-[340px] max-w-full px-3.5 text-[15px] md:text-[13.5px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
           >
             <option value="">Check Learner KYC Checklist...</option>
             {students.map((s) => (
               <option key={s.id} value={s.id}>
-                KYC Check: {s.full_name} ({s.phone})
+                KYC: {s.full_name} ({s.phone})
               </option>
             ))}
-          </select>
+          </SelectBox>
         )}
       </div>
 
       {kycStatus && (
-        <div className="mb-4 rounded-[8px] border border-[#EAE8E4] bg-white p-4">
+        <div className="mb-4 rounded-[8px] border border-[#EAE8E4] bg-white p-3.5 md:p-4 fg-animate-fade">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div className="text-[13px] font-semibold text-[#171717]">
-              Document Reuse & KYC Readiness — {kycStatus.student_name}
+              KYC Readiness — {kycStatus.student_name}
             </div>
             <StatusBadge
               status={kycStatus.ready_for_enrolment_kyc ? "verified" : "pending"}
               label={
                 kycStatus.ready_for_enrolment_kyc
-                  ? "Core KYC Valid & Reusable"
-                  : "KYC Collection Needed"
+                  ? "Core KYC Valid"
+                  : "KYC Needed"
               }
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-            {kycStatus.slots.map((slot) => (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {kycStatus.slots.map((slot, idx) => (
               <div
                 key={slot.document_type}
-                className="rounded-[6px] border border-[#EAE8E4] bg-[#FAF9F7] px-3 py-2 text-xs"
+                className={`rounded-[6px] border border-[#EAE8E4] bg-[#FAF9F7] px-3 py-2 text-xs ${
+                  kycStatus.slots.length % 2 === 1 && idx === kycStatus.slots.length - 1
+                    ? "col-span-2 sm:col-span-1 flex items-center justify-between sm:block"
+                    : ""
+                }`}
               >
                 <div className="font-medium text-[#171717] truncate">{slot.label}</div>
-                <div className="mt-1 flex items-center justify-between gap-1">
+                <div className="mt-1 sm:mt-1 flex items-center justify-between gap-1.5 shrink-0">
                   <span
                     className={`text-[11.5px] font-medium ${
                       slot.status === "valid"
@@ -538,6 +550,53 @@ export function DocumentsPage() {
         loading={loading}
         emptyTitle="No documents uploaded"
         emptySubtitle="Upload identity proof, photographs, or RTO documents to begin verification."
+        mobileRender={(d) => (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium text-[14.5px] text-[#171717]">
+                  {humanizeEnum(d.document_type)}
+                </div>
+                <div className="text-[12px] text-[#73706B] font-mono truncate">
+                  {d.original_filename} · {formatBytes(d.file_size_bytes)}
+                </div>
+              </div>
+              <StatusBadge status={d.verification_status} />
+            </div>
+            {d.rejection_reason && (
+              <div className="text-[11.5px] text-[#B5503A]">
+                {d.rejection_reason}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0EDE8] text-[12px]">
+              <span className="text-[#6E6C68]">
+                {humanizeEnum(d.owner_type)} #{d.owner_id}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleDownload(d)}
+                  className="fg-press min-h-[40px] px-3 py-1.5 rounded-[6px] border border-[#E2DFDA] bg-[#FAF9F7] active:bg-[#F0EDE8] text-[12px] font-medium text-[#2563EB] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Download
+                </button>
+                {isStaff && d.verification_status === "pending" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalError(null);
+                      setVerifyDecision("verified");
+                      setVerifyTarget(d);
+                    }}
+                    className="fg-press min-h-[40px] px-3 py-1.5 rounded-[6px] border border-[#D5E6DC] bg-[#F2FBF6] active:bg-[#E4F7EC] text-[12px] font-medium text-[#157347] inline-flex items-center cursor-pointer"
+                  >
+                    Review
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       />
 
       {/* Upload Modal */}
@@ -549,7 +608,7 @@ export function DocumentsPage() {
       >
         <form onSubmit={handleUpload} className="space-y-3">
           {modalError && <ErrorAlert message={modalError} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Owner Type *</label>
               <select
@@ -582,7 +641,7 @@ export function DocumentsPage() {
             <div>
               <label className={labelCls}>Target Record *</label>
               {ownerOptions().length > 0 ? (
-                <select
+                <SelectBox
                   required
                   value={uploadForm.owner_id}
                   onChange={(e) =>
@@ -596,7 +655,7 @@ export function DocumentsPage() {
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               ) : (
                 <input
                   required
@@ -612,7 +671,7 @@ export function DocumentsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Document Type *</label>
               <select
@@ -713,7 +772,7 @@ export function DocumentsPage() {
         <div className="space-y-3">
           <div>
             <label className={labelCls}>Enrolment *</label>
-            <select
+            <SelectBox
               required
               value={esignEnrollmentId}
               onChange={(e) => setEsignEnrollmentId(e.target.value)}
@@ -724,7 +783,7 @@ export function DocumentsPage() {
                   {en.enrollment_number} — {en.student_name || `Student #${en.student_id}`} ({en.course_name_snapshot})
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
