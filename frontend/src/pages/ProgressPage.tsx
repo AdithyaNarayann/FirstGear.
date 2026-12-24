@@ -16,6 +16,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import { formatDateTimeIST } from "../utils/format";
 import type {
@@ -209,24 +210,24 @@ export function ProgressPage() {
         subtitle="Track practical skill ratings, instructor feedback, weak areas, and post-course reviews."
         actions={
           students.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               {students.length > 1 && (
-                <select
+                <SelectBox
                   value={selectedStudentId ?? ""}
                   onChange={(e) => setSelectedStudentId(Number(e.target.value))}
-                  className="h-9 px-3 text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+                  className="h-11 md:h-9 w-full sm:w-auto sm:min-w-[220px] sm:max-w-[300px] max-w-full px-3 text-[15px] md:text-xs font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.full_name} ({s.phone})
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               )}
               {selectedStudent && (
                 <Link
                   to={`/students/${selectedStudent.id}`}
-                  className={btnSecondary}
+                  className={btnSecondary + " w-full sm:w-auto"}
                 >
                   Open Full Profile
                 </Link>
@@ -292,6 +293,41 @@ export function ProgressPage() {
                 loading={loading}
                 emptyTitle="No skill ratings yet"
                 emptySubtitle="Instructor evaluations will populate this matrix after your first completed lesson."
+                mobileRender={(r) => {
+                  const delta =
+                    r.improvement_delta !== undefined
+                      ? r.improvement_delta
+                      : r.first_rating !== undefined
+                      ? r.latest_rating - r.first_rating
+                      : 0;
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-medium text-[#171717]">
+                          {r.skill_name}
+                        </div>
+                        {r.weak_area_flagged ? (
+                          <StatusBadge status="pending" label="Needs Practice" />
+                        ) : (
+                          <StatusBadge status="verified" label="On Track" />
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[12px] text-[#57544F] tabular-nums pt-1 border-t border-[#F0EDE8]">
+                        <span>
+                          Latest: <strong className="text-[#171717]">{r.latest_rating}/5</strong>
+                          {delta > 0 ? (
+                            <span className="text-[#2F6B45] ml-1">(+{delta})</span>
+                          ) : delta < 0 ? (
+                            <span className="text-[#9E3F2B] ml-1">({delta})</span>
+                          ) : null}
+                        </span>
+                        <span>
+                          Avg {r.average_rating.toFixed(1)}/5 · {r.attempts} evals
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }}
               />
             </div>
 
@@ -304,7 +340,7 @@ export function ProgressPage() {
                   {reviews.map((rev) => (
                     <div
                       key={rev.id}
-                      className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white flex items-start justify-between gap-4"
+                      className="border border-[#EAE8E4] rounded-[6px] p-4 bg-white flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4"
                     >
                       <div>
                         <div className="flex items-center gap-2 mb-1">
