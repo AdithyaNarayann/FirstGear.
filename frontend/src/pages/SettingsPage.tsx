@@ -15,6 +15,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 import { formatDateTimeIST, humanizeEnum } from "../utils/format";
 import { evaluatePassword } from "../utils/password";
@@ -364,31 +365,16 @@ export function SettingsPage() {
       <PageHeader
         breadcrumbs={["Administration", "Settings"]}
         title="Account & Security Settings"
-        subtitle="Manage your credentials, staff user accounts, role permissions, and immutable system audit trails."
-        actions={
-          isAdmin &&
-          tab === "users" && (
-            <button
-              type="button"
-              onClick={() => {
-                setUserError(null);
-                setCreateOpen(true);
-              }}
-              className={btnPrimary}
-            >
-              <Plus className="w-4 h-4" /> Create Staff / User
-            </button>
-          )
-        }
+        subtitle="Manage credentials, staff user accounts, school policies, and audit trails."
       />
 
       {isAdmin && (
         <Tabs
           tabs={[
-            { id: "account", label: "My Account & Security" },
-            { id: "school", label: "School & Pricing Policy" },
-            { id: "users", label: "Users & Roles", count: usersTotal || undefined },
-            { id: "audit", label: "Audit Logs", count: auditsTotal || undefined },
+            { id: "account", label: "My Account & Security", mobileLabel: "Profile" },
+            { id: "school", label: "School & Pricing Policy", mobileLabel: "Policy" },
+            { id: "users", label: "Users & Roles", mobileLabel: "Users", count: usersTotal || undefined },
+            { id: "audit", label: "Audit Logs", mobileLabel: "Audit", count: auditsTotal || undefined },
           ]}
           activeTab={tab}
           onChange={setTab}
@@ -396,42 +382,44 @@ export function SettingsPage() {
       )}
 
       {tab === "account" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 fg-animate-fade">
+          <div className="border border-[#EAE8E4] rounded-[6px] p-4 md:p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
               <UserCheck className="w-4 h-4 text-[#D94E34]" />
-              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+              <h2 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Authenticated Session Profile
               </h2>
             </div>
             <dl className="space-y-2 text-[14px]">
-              <div className="flex justify-between py-1.5 border-b border-[#F0EDE8]">
-                <dt className="text-[#8A8884]">Full Name</dt>
-                <dd className="font-medium text-[#171717]">
+              <div className="flex justify-between gap-3 py-1.5 border-b border-[#F0EDE8]">
+                <dt className="text-[#8A8884] shrink-0">Full Name</dt>
+                <dd className="font-medium text-[#171717] text-right truncate">
                   {user?.full_name || "—"}
                 </dd>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#F0EDE8]">
-                <dt className="text-[#8A8884]">Email</dt>
-                <dd className="font-mono text-xs text-[#171717]">{user?.email}</dd>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-[#F0EDE8]">
+                <dt className="text-[#8A8884] shrink-0">Email</dt>
+                <dd className="text-[13px] md:font-mono md:text-xs text-[#171717] text-right break-all">
+                  {user?.email}
+                </dd>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#F0EDE8]">
-                <dt className="text-[#8A8884]">Role</dt>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-[#F0EDE8]">
+                <dt className="text-[#8A8884] shrink-0">Role</dt>
                 <dd>
                   <StatusBadge status={user?.role} />
                 </dd>
               </div>
-              <div className="flex justify-between py-1.5">
-                <dt className="text-[#8A8884]">Phone</dt>
-                <dd className="text-[#171717]">{user?.phone || "—"}</dd>
+              <div className="flex justify-between gap-3 py-1.5">
+                <dt className="text-[#8A8884] shrink-0">Phone</dt>
+                <dd className="text-[#171717] tabular-nums">{user?.phone || "—"}</dd>
               </div>
             </dl>
           </div>
 
-          <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white">
+          <div className="border border-[#EAE8E4] rounded-[6px] p-4 md:p-5 bg-white">
             <div className="flex items-center gap-2 mb-3">
               <KeyRound className="w-4 h-4 text-[#D94E34]" />
-              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+              <h2 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Change Password
               </h2>
             </div>
@@ -465,7 +453,7 @@ export function SettingsPage() {
                 />
               </div>
               <div className="pt-1">
-                <button type="submit" disabled={pwSaving} className={btnPrimary}>
+                <button type="submit" disabled={pwSaving} className={btnPrimary + " w-full sm:w-auto"}>
                   {pwSaving ? "Updating..." : "Update Password"}
                 </button>
               </div>
@@ -475,29 +463,85 @@ export function SettingsPage() {
       )}
 
       {tab === "users" && isAdmin && (
-        <DataTable
-          columns={userCols}
-          rows={users}
-          keyField={(u) => u.id}
-          loading={usersLoading}
-          page={usersPage}
-          pageSize={20}
-          total={usersTotal}
-          onPageChange={setUsersPage}
-        />
+        <div className="space-y-3 fg-animate-fade">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setUserError(null);
+                setCreateOpen(true);
+              }}
+              className={btnPrimary + " w-full sm:w-auto"}
+            >
+              <Plus className="w-4 h-4" /> Create Staff / User
+            </button>
+          </div>
+          <DataTable
+            columns={userCols}
+            rows={users}
+            keyField={(u) => u.id}
+            loading={usersLoading}
+            page={usersPage}
+            pageSize={20}
+            total={usersTotal}
+            onPageChange={setUsersPage}
+            mobileRender={(u) => (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#171717] truncate">
+                      {u.full_name || "Unnamed User"}
+                    </div>
+                    <div className="text-[12px] text-[#73706B] truncate">
+                      {u.email}
+                    </div>
+                  </div>
+                  <StatusBadge status={u.is_active ? "active" : "inactive"} />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0EDE8]">
+                  <SelectBox
+                    value={u.role}
+                    disabled={u.id === user?.id}
+                    onChange={(e) =>
+                      void handleRoleChange(u, e.target.value as UserRole)
+                    }
+                    className="h-[40px] w-44 px-3 text-[13px] font-medium border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717]"
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="receptionist">Receptionist</option>
+                    <option value="instructor">Instructor</option>
+                    <option value="student">Student</option>
+                    <option value="parent">Parent</option>
+                  </SelectBox>
+                  {u.id !== user?.id ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(u)}
+                      className="fg-press h-[40px] px-3 rounded-[6px] border border-[#EBD5D2] bg-[#FEF8F7] text-xs font-medium text-[#C23B2B] cursor-pointer"
+                    >
+                      {u.is_active ? "Deactivate" : "Activate"}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-[#8A8884]">Current</span>
+                  )}
+                </div>
+              </div>
+            )}
+          />
+        </div>
       )}
 
       {tab === "school" && isAdmin && (
-        <div className="border border-[#EAE8E4] rounded-[6px] p-5 bg-white max-w-3xl">
-          <div className="flex items-center justify-between gap-2 mb-4">
+        <div className="border border-[#EAE8E4] rounded-[6px] p-4 md:p-5 bg-white max-w-3xl fg-animate-fade">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 mb-4">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-[#D94E34]" />
-              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+              <SlidersHorizontal className="w-4 h-4 text-[#D94E34] shrink-0" />
+              <h2 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                 Configurable School Policies & Pricing
               </h2>
             </div>
             {schoolCfg && (
-              <span className="text-[11px] text-[#8A8884]">
+              <span className="text-[11.5px] text-[#8A8884]">
                 Last updated {formatDateTimeIST(schoolCfg.updated_at)}
               </span>
             )}
@@ -666,17 +710,17 @@ export function SettingsPage() {
       )}
 
       {tab === "audit" && isAdmin && (
-        <div>
-          <div className="mb-3 flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[#8A8884]" />
+        <div className="fg-animate-fade">
+          <div className="mb-3 relative w-full sm:w-84">
+            <Shield className="w-4 h-4 text-[#8A8884] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={entityFilter}
               onChange={(e) => {
                 setEntityFilter(e.target.value);
                 setAuditsPage(1);
               }}
-              placeholder="Filter entity type (e.g. invoice, payment, lesson_booking, user)..."
-              className="h-10 w-84 px-3.5 text-[13.5px] border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717] placeholder:text-[#9C9993]"
+              placeholder="Filter entity (e.g. invoice, booking)..."
+              className="h-11 md:h-10 w-full pl-10 pr-3.5 text-[14px] md:text-[13.5px] border border-[#E2DFDA] rounded-[6px] bg-white text-[#171717] placeholder:text-[#9C9993]"
             />
           </div>
           <DataTable
@@ -688,6 +732,27 @@ export function SettingsPage() {
             pageSize={25}
             total={auditsTotal}
             onPageChange={setAuditsPage}
+            mobileRender={(a) => (
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-[12.5px] text-[#D94E34] font-semibold">
+                    {a.action}
+                  </span>
+                  <span className="text-[11.5px] text-[#8A8884] shrink-0">
+                    {a.entity_type} #{a.entity_id}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[#57544F]">
+                  <span>
+                    User #{a.actor_user_id ?? "system"} (
+                    {a.actor_role ? humanizeEnum(a.actor_role) : "System"})
+                  </span>
+                  <span className="text-[#8A8884] tabular-nums">
+                    {formatDateTimeIST(a.created_at)}
+                  </span>
+                </div>
+              </div>
+            )}
           />
         </div>
       )}
@@ -710,7 +775,7 @@ export function SettingsPage() {
               className={inputCls}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Email *</label>
               <input
@@ -735,7 +800,7 @@ export function SettingsPage() {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Role *</label>
               <select
