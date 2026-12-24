@@ -214,7 +214,7 @@ export function SignaturePadModal({
           )}
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
               <span className={labelCls + " !mb-0"}>
                 Enrolment Terms ({terms?.terms_version || "FG-ENR-TERMS"})
               </span>
