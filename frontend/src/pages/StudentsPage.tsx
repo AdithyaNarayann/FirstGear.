@@ -121,23 +121,23 @@ export function StudentsPage() {
         }
       />
 
-      <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 mb-4">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             setPage(1);
             load();
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 w-full sm:w-auto"
         >
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-none min-w-0">
             <Search className="w-4 h-4 text-[#8A8884] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name, phone, email..."
-              className="h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-72 focus:outline-none focus:border-[#1C1C1B]"
+              placeholder="Search name or phone..."
+              className="h-11 md:h-10 rounded-[6px] border border-[#E2DFDA] bg-white pl-10 pr-3.5 text-[14px] md:text-[13.5px] text-[#171717] placeholder:text-[#9C9993] w-full sm:w-72 focus:outline-none focus:border-[#1C1C1B]"
             />
           </div>
           <button type="submit" className={btnSecondary}>
@@ -160,6 +160,31 @@ export function StudentsPage() {
         total={total}
         onPageChange={setPage}
         onRowClick={(s) => navigate(`/students/${s.id}`)}
+        mobileRender={(s) => (
+          <div className="space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium text-[14.5px] text-[#171717] truncate">
+                  {s.full_name}
+                </div>
+                <div className="text-[12.5px] text-[#6E6C68] tabular-nums truncate">
+                  {s.phone} {s.email ? `· ${s.email}` : ""}
+                </div>
+              </div>
+              <StatusBadge status={s.licence_status} />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0EDE8] text-[12px] text-[#73706B]">
+              <span className="truncate">
+                {s.requires_pickup ? s.pickup_address || "Pickup Yes" : "At School"}
+              </span>
+              <StatusBadge
+                status={s.user_id ? "active" : "pending"}
+                label={s.user_id ? "Portal Linked" : "No Portal"}
+                className="!text-[11.5px]"
+              />
+            </div>
+          </div>
+        )}
         columns={[
           {
             key: "name",
@@ -285,7 +310,7 @@ export function StudentsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
             <div>
               <label className={labelCls}>Instructor Preference</label>
               <select
