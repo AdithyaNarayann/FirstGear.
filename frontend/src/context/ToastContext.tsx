@@ -19,22 +19,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const notify = useCallback(
     (message: string, type: "success" | "error" | "info" = "success") => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
-      setToasts((prev) => [...prev, { id, type, message }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
-    },
-    []
-  );
+    setToasts((prev) => [...prev.slice(-1), { id, type, message }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
 
   return (
     <ToastContext.Provider value={{ notify }}>
       {children}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm">
+      <div className="fixed bottom-[68px] left-3 right-3 md:bottom-5 md:right-5 md:left-auto z-[45] flex flex-col gap-2 md:max-w-sm pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`fg-animate-pop flex items-start gap-2.5 rounded-[8px] border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-md bg-white ${
+            className={`pointer-events-auto fg-animate-pop flex items-start gap-2.5 rounded-[8px] border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-md bg-white ${
               t.type === "error"
                 ? "border-[#EBD5D2] border-l-[#C23B2B] text-[#A32E20]"
                 : t.type === "success"
@@ -55,7 +53,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               onClick={() =>
                 setToasts((prev) => prev.filter((item) => item.id !== t.id))
               }
-              className="fg-press text-[#8A8884] hover:text-[#171717] cursor-pointer"
+              aria-label="Dismiss notification"
+              className="fg-press shrink-0 w-7 h-7 -my-1 -mr-1.5 flex items-center justify-center rounded-[5px] text-[#8A8884] hover:text-[#171717] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
