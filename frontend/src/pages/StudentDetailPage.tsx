@@ -53,6 +53,7 @@ import {
   ErrorAlert,
   inputCls,
   labelCls,
+  SelectBox,
 } from "../components/ui/FormControls";
 
 interface StudentHistoryPayload {
@@ -422,7 +423,7 @@ export function StudentDetailPage() {
 
   return (
     <div>
-      <div className="mb-3">
+      <div className="hidden md:block mb-3">
         <button
           type="button"
           onClick={() => navigate("/students")}
@@ -446,62 +447,81 @@ export function StudentDetailPage() {
         actions={
           isStaff &&
           student && (
-            <>
-              <button
-                type="button"
-                onClick={openEditProfile}
-                className={btnSecondary}
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                Edit Profile
-              </button>
-              {!student.user_id ? (
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={openLinkAccountModal}
-                  className={btnSecondary}
+                  onClick={openEditProfile}
+                  className={btnSecondary + " flex-1 sm:flex-none !px-3 !text-[12.5px] md:!px-4 md:!text-[13.5px]"}
                 >
-                  <Shield className="w-3.5 h-3.5" />
-                  Link Login Account
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Edit
                 </button>
-              ) : (
+                {!student.user_id ? (
+                  <button
+                    type="button"
+                    onClick={openLinkAccountModal}
+                    className={btnSecondary + " flex-1 sm:flex-none !px-3 !text-[12.5px] md:!px-4 md:!text-[13.5px]"}
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span className="md:hidden">Link Login</span>
+                    <span className="hidden md:inline">Link Login Account</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleUnlinkAccount}
+                    className={btnSecondary + " flex-1 sm:flex-none !px-3 !text-[12.5px] md:!px-4 md:!text-[13.5px]"}
+                  >
+                    <Link2Off className="w-3.5 h-3.5" />
+                    Unlink
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleUnlinkAccount}
-                  className={btnSecondary}
+                  onClick={() => {
+                    setModalErr(null);
+                    setGuardianOpen(true);
+                  }}
+                  className={btnSecondary + " flex-1 sm:flex-none !px-3 !text-[12.5px] md:!px-4 md:!text-[13.5px]"}
                 >
-                  <Link2Off className="w-3.5 h-3.5" />
-                  Unlink Login
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span className="md:hidden">Guardian</span>
+                  <span className="hidden md:inline">Add Guardian</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setModalErr(null);
-                  setGuardianOpen(true);
-                }}
-                className={btnSecondary}
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                Add Guardian
-              </button>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setModalErr(null);
                   setEnrolOpen(true);
                 }}
-                className={btnPrimary}
+                className={btnPrimary + " w-full sm:w-auto"}
               >
                 <BookPlus className="w-3.5 h-3.5" />
                 Enrol in Course
               </button>
-            </>
+            </div>
           )
         }
       />
 
       <ErrorAlert message={error} />
+
+      {loading && !student && (
+        <div className="space-y-4">
+          <div className="flex gap-1.5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-9 w-20 rounded-[9px] bg-[#EFECE7] animate-pulse" />
+            ))}
+          </div>
+          <div className="rounded-lg border border-[#EAE8E4] bg-white p-4 space-y-3">
+            <div className="h-4 bg-[#F3F1ED] rounded animate-pulse w-1/3" />
+            <div className="h-4 bg-[#F3F1ED] rounded animate-pulse w-2/3" />
+            <div className="h-4 bg-[#F3F1ED] rounded animate-pulse w-1/2" />
+          </div>
+        </div>
+      )}
 
       {!loading && student && history && (
         <>
@@ -509,43 +529,47 @@ export function StudentDetailPage() {
             activeTab={tab}
             onChange={setTab}
             tabs={[
-              { id: "overview", label: "Profile & History" },
+              { id: "overview", label: "Profile & History", mobileLabel: "Profile" },
               {
                 id: "enrollments",
                 label: "Enrolments",
+                mobileLabel: "Enrolments",
                 count: history.enrollments.length,
               },
               {
                 id: "progress",
                 label: "Progress & Lessons",
+                mobileLabel: "Progress",
                 count: history.lessons.length,
               },
               {
                 id: "guardians",
                 label: "Guardians",
+                mobileLabel: "Guardians",
                 count: guardians.length,
               },
               {
                 id: "documents",
                 label: "Documents & Billing",
+                mobileLabel: "Docs & Bills",
                 count: history.documents.length + history.invoices.length,
               },
             ]}
           />
 
           {tab === "overview" && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-lg border border-[#EAE8E4] p-5 space-y-3 text-[13.5px] bg-white">
-                <h3 className="text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+              <div className="rounded-lg border border-[#EAE8E4] p-4 md:p-5 space-y-3 text-[13.5px] bg-white">
+                <h3 className="text-[16px] md:text-[16.5px] font-semibold tracking-[-0.015em] text-[#171717]">
                   Learner Details & Eligibility
                 </h3>
-                <div className="grid grid-cols-2 gap-y-2">
-                  <span className="text-[#8A8884]">Date of Birth</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 sm:gap-y-2">
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Date of Birth</span>
                   <span>
                     {formatDateIST(student.date_of_birth)}{" "}
                     {eligibility?.age_years ? `(${eligibility.age_years} yrs)` : ""}
                   </span>
-                  <span className="text-[#8A8884]">Eligibility</span>
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Eligibility</span>
                   <span>
                     {eligibility?.eligible_car
                       ? "Car (LMV) & Two-Wheeler"
@@ -553,17 +577,17 @@ export function StudentDetailPage() {
                       ? "Two-Wheeler Only"
                       : eligibility?.notes || "Pending DOB"}
                   </span>
-                  <span className="text-[#8A8884]">Address</span>
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Address</span>
                   <span>{student.address || "—"}</span>
-                  <span className="text-[#8A8884]">Pickup Location</span>
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Pickup Location</span>
                   <span>
                     {student.requires_pickup
                       ? student.pickup_address || "Required"
                       : "No pickup"}
                   </span>
-                  <span className="text-[#8A8884]">Instructor Pref</span>
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Instructor Pref</span>
                   <span>{humanizeEnum(student.preferred_instructor_gender)}</span>
-                  <span className="text-[#8A8884]">Portal Account</span>
+                  <span className="text-[12px] sm:text-[13.5px] text-[#8A8884]">Portal Account</span>
                   <span>{student.user_id ? `User #${student.user_id}` : "Unlinked"}</span>
                 </div>
               </div>
@@ -617,6 +641,34 @@ export function StudentDetailPage() {
               rows={history.enrollments}
               keyField={(e) => e.id}
               onRowClick={() => navigate("/courses")}
+              mobileRender={(e) => (
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#171717] truncate">
+                        {e.course_name}
+                      </div>
+                      <div className="text-[12px] font-mono text-[#73706B]">
+                        {e.enrollment_number} · {formatINR(e.total_price)}
+                      </div>
+                    </div>
+                    <StatusBadge status={e.status} />
+                  </div>
+                  <div className="pt-1.5 border-t border-[#F0EDE8]">
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setSignEnrollmentId(e.id);
+                      }}
+                      className={btnSecondary + " w-full !h-[40px] !text-xs"}
+                    >
+                      <FileSignature className="w-3.5 h-3.5" />
+                      Capture Signature
+                    </button>
+                  </div>
+                </div>
+              )}
               columns={[
                 {
                   key: "num",
@@ -679,6 +731,26 @@ export function StudentDetailPage() {
                 rows={progress?.evaluations || []}
                 keyField={(ev) => ev.id}
                 emptyTitle="No lesson evaluations yet"
+                mobileRender={(ev) => (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] text-[#8A8884]">
+                        {formatDateTimeIST(ev.recorded_at)}
+                      </span>
+                      <span className="font-semibold text-[#D94E34] tabular-nums text-[13px]">
+                        {ev.overall_rating} / 5
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] text-[#171717]">
+                      {ev.summary_notes}
+                    </div>
+                    {ev.recommended_next_practice && (
+                      <div className="text-[11.5px] text-[#6E6C68]">
+                        Next: {ev.recommended_next_practice}
+                      </div>
+                    )}
+                  </div>
+                )}
                 columns={[
                   {
                     key: "date",
@@ -714,6 +786,71 @@ export function StudentDetailPage() {
               rows={guardians}
               keyField={(g) => g.guardian_id}
               emptyTitle="No guardians linked"
+              mobileRender={(g) => {
+                const permList: {
+                  field:
+                    | "can_view_progress"
+                    | "can_view_bookings"
+                    | "can_view_payments"
+                    | "can_view_documents"
+                    | "can_receive_notifications";
+                  label: string;
+                }[] = [
+                  { field: "can_view_progress", label: "Progress" },
+                  { field: "can_view_bookings", label: "Bookings" },
+                  { field: "can_view_payments", label: "Payments" },
+                  { field: "can_view_documents", label: "Documents" },
+                  { field: "can_receive_notifications", label: "Alerts" },
+                ];
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#171717]">
+                          {g.full_name}
+                          {g.is_primary && (
+                            <span className="ml-2 text-[11px] font-medium text-[#1D4ED8]">
+                              Primary
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-[#73706B]">
+                          {humanizeEnum(g.relationship_type)} · {g.phone}
+                        </div>
+                      </div>
+                      {isStaff && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveGuardian(g.guardian_id)}
+                          className={btnDanger + " !h-[40px] !px-3 !text-xs"}
+                        >
+                          Unlink
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#F0EDE8]">
+                      {permList.map((p) => {
+                        const enabled = g[p.field];
+                        return (
+                          <button
+                            key={p.field}
+                            type="button"
+                            disabled={!isStaff}
+                            onClick={() => handleToggleGuardianPermission(g, p.field)}
+                            className={`fg-press min-h-[38px] px-3 py-1.5 rounded-[6px] border text-[12px] font-medium cursor-pointer ${
+                              enabled
+                                ? "border-[#2563EB]/35 bg-[#EFF6FF] text-[#1D4ED8]"
+                                : "border-[#E2DFDA] bg-[#FAF9F7] text-[#8A8884]"
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }}
               columns={[
                 {
                   key: "name",
@@ -814,6 +951,31 @@ export function StudentDetailPage() {
                 <DataTable
                   rows={history.documents}
                   keyField={(d) => d.id}
+                  mobileRender={(d) => (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#171717]">
+                          {humanizeEnum(d.document_type)}
+                        </div>
+                        <div className="text-[12px] text-[#73706B] font-mono truncate">
+                          {d.original_filename}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={d.verification_status} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            documentsApi.download(d.id, d.original_filename)
+                          }
+                          className={btnSecondary + " !h-[40px] !w-[40px] !px-0"}
+                          aria-label="Download document"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   columns={[
                     {
                       key: "type",
@@ -857,6 +1019,19 @@ export function StudentDetailPage() {
                   rows={history.invoices}
                   keyField={(i) => i.id}
                   onRowClick={() => navigate("/finance")}
+                  mobileRender={(i) => (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-medium text-[#171717]">
+                          {i.invoice_number}
+                        </div>
+                        <div className="text-[12px] text-[#73706B] tabular-nums">
+                          Total {formatINR(i.total_amount)} · Paid {formatINR(i.paid_amount)}
+                        </div>
+                      </div>
+                      <StatusBadge status={i.status} />
+                    </div>
+                  )}
                   columns={[
                     {
                       key: "num",
@@ -897,7 +1072,7 @@ export function StudentDetailPage() {
         <form onSubmit={handleEnrol} className="space-y-3.5">
           <div>
             <label className={labelCls}>Course *</label>
-            <select
+            <SelectBox
               required
               value={courseId}
               onChange={(e) => setCourseId(Number(e.target.value))}
@@ -909,7 +1084,7 @@ export function StudentDetailPage() {
                   {c.name} — {formatINR(c.price)} ({humanizeEnum(c.pricing_model)})
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
           <div>
             <label className={labelCls}>Quantity (1 for packages, N for Refresher)</label>
@@ -945,7 +1120,7 @@ export function StudentDetailPage() {
       >
         <ErrorAlert message={modalErr} />
         <form onSubmit={handleAddGuardian} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Full Name *</label>
               <input
@@ -1246,7 +1421,7 @@ export function StudentDetailPage() {
             </div>
             <div>
               <label className={labelCls}>Licence Status</label>
-              <select
+              <SelectBox
                 value={editForm.licence_status}
                 onChange={(e) =>
                   setEditForm({
@@ -1261,11 +1436,11 @@ export function StudentDetailPage() {
                 <option value="ll_issued">LL Issued</option>
                 <option value="dl_applied">DL Applied</option>
                 <option value="dl_issued">DL Issued</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Instructor Preference</label>
-              <select
+              <SelectBox
                 value={editForm.preferred_instructor_gender}
                 onChange={(e) =>
                   setEditForm({
@@ -1279,7 +1454,7 @@ export function StudentDetailPage() {
                 <option value="any">Any Instructor</option>
                 <option value="female">Woman Instructor Preferred</option>
                 <option value="male">Male Instructor Preferred</option>
-              </select>
+              </SelectBox>
             </div>
             <div>
               <label className={labelCls}>Residential Address</label>
